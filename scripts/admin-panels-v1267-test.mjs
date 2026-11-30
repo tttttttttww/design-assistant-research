@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const html=read('public/admin.html');
+const panelIds=['classPanel','studentsPanel','downloadsPanel','toolsPanel'];
+for(const id of panelIds){assert.ok(html.includes(`id="${id}"`));assert.ok(html.includes(`data-admin-panel="${id}"`));}
+const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1]);assert.equal(ids.length,new Set(ids).size);
+for(const id of ['settingsForm','workshopAdmin','wsProgress','wsProgressTable','wsProgressStatus','wsTest','wsChatDownload','wsAssessExport','wsNewExport','history','recoveryPanel','meta','measurements','detail','exports','adminDataWarning','verifyDeployment'])assert.ok(ids.includes(id));
+const panels=panelIds.map(id=>({id,hidden:false,closest(){return this},scrollIntoView(){}}));let loc={hash:''};const listeners={};
+const links=panelIds.map(id=>({dataset:{adminPanel:id},classList:{toggle(k,v){this[k]=v;}},attrs:{},setAttribute(k,v){this.attrs[k]=v},removeAttribute(k){delete this.attrs[k]},addEventListener(k,fn){this[k]=fn}}));
+const document={querySelectorAll:q=>q==='.admin-panel'?panels:links,getElementById:id=>panels.find(p=>p.id===id)||null};
+vm.runInNewContext(read('public/js/admin-panels.js'),{document,location:loc,history:{replaceState(_a,_b,h){loc.hash=h}},window:{addEventListener(k,fn){listeners[k]=fn},scrollTo(){}}});
+assert.deepEqual(panels.map(x=>x.hidden),[false,true,true,true]);links[2].click({preventDefault(){}});assert.deepEqual(panels.map(x=>x.hidden),[true,true,false,true]);assert.equal(links[2].attrs['aria-current'],'page');loc.hash='#studentsPanel';listeners.hashchange();assert.deepEqual(panels.map(x=>x.hidden),[true,false,true,true]);
+const script=read('public/js/workshop-admin.js');const controls={};const context=vm.createContext({$:id=>controls[id]??=( {disabled:false} )});vm.runInContext('let settings=null,controlBusy=false;'+script.slice(script.indexOf('function controlAvailability'),script.indexOf('function bind'))+';globalThis.set=(s,b)=>{settings=s;controlBusy=b;controlAvailability()}',context);
+context.set(null,false);assert.ok(controls.wsSave.disabled&&controls.wsVoteOpen.disabled);assert.equal(controls.wsReload.disabled,false);
+context.set({vote_state:'not_open',assignment_frozen:false},false);assert.equal(controls.wsVoteOpen.disabled,false);assert.equal(controls.wsVoteClose.disabled,true);assert.equal(controls.wsSaveRoster.disabled,false);
+context.set({vote_state:'open',assignment_frozen:true},false);assert.equal(controls.wsVoteOpen.disabled,true);assert.equal(controls.wsVoteClose.disabled,false);assert.equal(controls.wsSaveRoster.disabled,true);
+context.set({vote_state:'open',assignment_frozen:true},true);assert.ok(controls.wsSave.disabled&&controls.wsVoteClose.disabled&&controls.wsReload.disabled);
+context.set({vote_state:'closed',assignment_frozen:true},false);assert.ok(controls.wsVoteOpen.disabled&&controls.wsVoteClose.disabled);
+console.log('V12.6.7 ADMIN PANELS PASS: 4 panels, required IDs preserved, navigation and controls tested in VM. No browser/remote storage integration.');

@@ -1,0 +1,27 @@
+
+> design-thinking-help-seeking-platform@12.6.6 test
+> node scripts/check.mjs && node scripts/lesson7-flexible-test.mjs && node scripts/lesson-6-13-static-test.mjs && node scripts/lesson-wizard-static-test.mjs && node scripts/v12-2-intervention-test.mjs && node scripts/v12-3-upload-ui-test.mjs && node scripts/v12-3-1-ui-test.mjs && node scripts/teacher-status-regression-test.mjs && node scripts/edgeone-deploy-visibility-test.mjs && node scripts/lesson7-runtime-test.mjs && node scripts/upload-gate-runtime-test.mjs && node scripts/w7-prototype-simple-ui-test.mjs && node scripts/help-seeking-v2-optin-test.mjs && node scripts/lesson8-peer-gallery-runtime-test.mjs && node scripts/v12-4-8-practice-recorder-test.mjs && node scripts/student-ui-minimal-v1249-test.mjs && node scripts/w8-review-once-test.mjs && node scripts/w8-advice-choice-test.mjs && node scripts/w8-questionnaire-render-test.mjs && node scripts/workshop-v1260-test.mjs && node scripts/workshop-assessment-v1261-test.mjs && node scripts/workshop-stability-v1262-test.mjs && node scripts/workshop-async-v1262-test.mjs
+
+V12.4 CLASSROOM BUILD CHECK OK: W6–W13, stage AI counts, existing Blob namespace, documents present.
+LESSON7 FLEXIBLE VERSION CHECK OK: old lesson kept, group conditions kept, drawing/prototype evidence and ten-turn gate present.
+V12.2 COURSE CHECK OK
+V12.1 WIZARD CHECK OK: five sequential pages, evidence questions once, real lesson numbers, no student group labels.
+V12.2 INTERVENTION CHECK OK: day-zero learning, conditional AI, historical pinning, no automatic fixed-learner switches.
+V12.3 UPLOAD UI CHECK OK: one picker per evidence type, retained metadata, safe version browsing.
+V12.3.1 UI CHECK OK: A-control no scaffold, B-support distinct, understandable self-check, two compact uploads.
+TEACHER STATUS CHECK OK: W7 available; errors visible; unknown status not reported as zero; stored keys unchanged.
+EDGEONE DEPLOY CHECK OK: HTML cache bust + backend health release + student/admin pages.
+LESSON7 RUNTIME PASS: W7 switching, missing drawing gate, carried drawing, V2/V3 numbering, paired prototype, 9/10-turn final gating, supported reflection, reopen, A/B variants.
+UPLOAD HANDLER PASS: W7 drawings editable after proceeding, prototypes gated, submitted sessions protected, W6 unchanged.
+W7 SIMPLE PROTOTYPE UI PASS: short form, first upload, pending wear, matched pair, W6 carry and version unlocking.
+V2 SAFE OPT-IN ROUTE TEST OK: 4 routes, no forced deployment, backward compatible historical schema.
+LESSON8 FLEXIBLE VERSION + PEER GALLERY PASS: isolated data, publication gate, test cohort, anonymized gallery, no self-review, quality gate, review trace, three real AI exchanges, gated submission, read-only after completion.
+v12.4.8 PRACTICE + OPTIONAL PRIVACY-SAFE RECORDER TEST OK
+v12.5.1 compact review W8 learner UI test OK: concise tasks; preserved inputs, A/B condition, review, three-round validation and peer review.
+W8 SINGLE REVIEW OK: review form once, optional duplicate hidden, A/B/data keys and 3 turns preserved.
+W8 ADVICE CHOICE TEST OK
+W8 QUESTIONNAIRE RENDER TEST OK: real messages, 5 questions, 3/page, radio options, stored refs, transcript.
+WORKSHOP V12.6.0 SERVICE TEST PASS: 27 balanced roster sizes, legacy image read, independent save/idempotent retry, immutable images, isolated test reset, vote exclusion, zero/error export, 30 concurrent local independent saves, browser JS syntax. No HTTP/real Blob/Coze/browser integration in this test.
+V12.6.1 ASSESSMENT PASS: 47 items, legacy 14 exact, independent draft/submit/retry, scores, test isolation, 30-student parallel local save, CSV.
+V12.6.2 STABILITY SERVICE PASS: six disjoint 5-person batches, 30 real local stored messages/assessments, empty/corrupt read distinction, scoped error, isolated test excluded. Browser interaction covered by separate test.
+V12.6.2 ASYNC VM PASS: same-operation dedup, newer draft preserved, failed save retry, latest image-cache write, conditional cache removal, multiline CSV merge/count. Mocked API and transaction; not browser integration.

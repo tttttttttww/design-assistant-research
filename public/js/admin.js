@@ -37,7 +37,7 @@ let liveLastRefreshAt = '';
 const esc = App.escapeHtml;
 const fmtSeconds = v => v == null ? '—' : v < 60 ? `${v}s` : `${Math.floor(v / 60)}m ${v % 60}s`;
 
-const RELEASE_FINGERPRINT='20261130f';
+const RELEASE_FINGERPRINT='20261130h';
 async function verifyCurrentDeployment(){
   const label=document.getElementById('deployedBuildStatus');
   const btn=document.getElementById('verifyDeployment');
@@ -113,6 +113,10 @@ async function loadSettings() {
   f.active_session_id.onchange = () => { f.active_session_locked.checked = Array.isArray(settings.locked_session_ids) && settings.locked_session_ids.includes(f.active_session_id.value); };
   document.getElementById('activeSessionBadge').textContent = `当前：第${sessions.find(s=>s.id===settings.active_session_id)?.actual_lesson || '?'}节 · ${sessions.find(s => s.id === settings.active_session_id)?.title || ''}`;
   renderSessionCards();
+  const badge=document.getElementById('activeSessionBadge');
+  badge.textContent += settings.session_open ? ' · 已开放' : ' · 未开放';
+  if(f.active_session_locked.checked)badge.textContent += ' · 已锁定';
+  window.dispatchEvent(new CustomEvent('admin:settings-loaded',{detail:{session:settings.active_session_id}}));
 }
 document.getElementById('settingsForm').onsubmit = async e => {
   e.preventDefault();
