@@ -20,7 +20,15 @@ const controlKey='class-workshop/v1/W9/control.json';
 const testRoot='teacher-workshop-tests/v1/W9';
 export const base=(ctx)=>ctx.test?`${testRoot}/${ctx.token}`:`participants/${ctx.id}/sessions/W9/workshop-v1`;
 export const scope=(ctx)=>ctx.test?`test:${ctx.token}`:'formal';
-export async function control(){const c=await read(controlKey);return {review_mode:'online',assessment_only:true,vote_state:'not_open',roster:IDS.filter(isAllowedParticipant),vote_cards:[],...c};}
+// Test controls are per token, never read or update the formal control object.
+function testDefaults(ctx){const roster=IDS.filter(isAllowedParticipant);return {review_mode:'online',assessment_only:false,vote_state:'open',roster,vote_cards:roster.filter(id=>id!==ctx.id).slice(0,6).map(id=>({student_id:id,title:`${id} · 试用示例作品`}))};}
+export async function control(ctx=null){if(ctx?.test){await testContext(ctx.token);const c=await read(`${base(ctx)}/control.json`);return {...testDefaults(ctx),...c};}const c=await read(controlKey);return {review_mode:'online',assessment_only:true,vote_state:'not_open',roster:IDS.filter(isAllowedParticipant),vote_cards:[],...c};}
+export async function setTestControl(ctx,patch){if(!ctx?.test)throw err('仅教师试用可设置',403);const verified=await testContext(ctx.token);if(verified.id!==ctx.id)throw err('测试编号不匹配',403);const c=await control(verified);const next={...c};
+ if(patch.review_mode!==undefined){if(!['online','onsite'].includes(patch.review_mode))throw err('互评模式无效');next.review_mode=patch.review_mode;}
+ if(patch.assessment_only!==undefined){if(typeof patch.assessment_only!=='boolean')throw err('测评状态无效');next.assessment_only=patch.assessment_only;}
+ if(patch.vote_state!==undefined){if(!['not_open','open','closed'].includes(patch.vote_state))throw err('投票状态无效');next.vote_state=patch.vote_state;}
+ return write(`${base(verified)}/control.json`,{...next,updated_at:now()});
+}
 export async function setControl(patch){
  const c=await control();const next={...c};
  if(patch.review_mode!==undefined){if(!['online','onsite'].includes(patch.review_mode))throw err('互评模式无效');next.review_mode=patch.review_mode;}
