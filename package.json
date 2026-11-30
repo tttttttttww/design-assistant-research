@@ -1,6 +1,6 @@
 {
   "name": "design-thinking-help-seeking-platform",
-  "version": "12.6.4",
+  "version": "12.6.5",
   "type": "module",
   "description": "第9节极简学生端与47题测评",
   "main": "cloud-functions/express/[[default]].js",
