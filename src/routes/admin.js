@@ -7,6 +7,7 @@ import * as XLSX from 'xlsx';
 import { requireAdmin } from '../middleware/auth.js';
 import { storageService } from '../services/storageService.js';
 import { researchService } from '../services/researchService.js';
+import { latest as latestWorkshop } from '../services/workshopService.js';
 import { allPeerReviews } from '../services/peerReviewService.js';
 import { getMeasurements, getMessageCoding, putMessageCoding, codingDataset, getInterviewNote, putInterviewNote, interviewDataset, getArtifactAssessments, putArtifactAssessment, artifactEvidenceDataset, processSequenceDataset, measurementMeta } from '../services/measurementService.js';
 import { getFinalProductScores, putFinalProductScore, finalProductDataset, productScoreHeaders } from '../services/finalProductService.js';
@@ -31,6 +32,8 @@ const sendJson = (res, name, data) => {
 };
 const sendCsv = (res, name, headers, rows) => {
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('X-Record-Count', String(rows.length));
+  res.setHeader('Cache-Control','private, no-store');
   res.setHeader('Content-Disposition', `attachment; filename=${name}`);
   res.send(csvText(headers, rows));
 };
@@ -627,6 +630,10 @@ router.get('/export/chat-package.zip', requireAdmin, async (req, res) => {
             adviceRows.push({participant_id:id,condition:participant.condition,session_id:s.id,assistant_message_id:String(d.message_id),suggestion_part_index:Number(d.part_index),suggestion_excerpt:String(d.excerpt||''),student_decision:String(d.decision||''),record_saved_at:record?.saved_at||'',source:'student_choice'});
           }
         }
+        if(s.id==='W9'){
+          const review=await latestWorkshop({id},'reflection');
+          for(const d of review?.answers||[])adviceRows.push({participant_id:id,condition:participant.condition,session_id:s.id,assistant_message_id:d.message_id,suggestion_part_index:d.part_index,suggestion_excerpt:d.excerpt,student_decision:d.decision,student_reason:d.reason,record_saved_at:review.saved_at,source:'student_choice_workshop_v1'});
+        }
         for (const m of messages) {
           const imageNames = [];
           const imageZipPaths = [];
@@ -736,7 +743,7 @@ router.get('/export/chat-package.zip', requireAdmin, async (req, res) => {
     }
     const headers = ['participant_id','grade','condition','course_session_id','session_title','message_index','interaction_id','role','content','content_type','message_has_image','image_file_names','image_zip_paths','client_sent_at','server_received_at','ai_request_started_at','ai_response_received_at','ai_latency_ms','task_field_key','task_field_label','task_field_stage','task_context_json','created_at','conversation_id','chat_id','bot_id','model','ai_variant','prompt_version','agent_route','scaffold_triggered','scaffold_type','route_parse_status','route_protocol_version','request_capture_stage','preceding_assistant_message_id','preceding_ai_scaffold_type','preceding_ai_route'];
     archive.append(csvText(headers, rows), { name: 'chat_messages.csv' });
-    archive.append(csvText(['participant_id','condition','session_id','assistant_message_id','suggestion_part_index','suggestion_excerpt','student_decision','record_saved_at','source'], adviceRows), { name: 'ai_suggestion_decisions.csv' });
+    archive.append(csvText(['participant_id','condition','session_id','assistant_message_id','suggestion_part_index','suggestion_excerpt','student_decision','student_reason','record_saved_at','source'], adviceRows), { name: 'ai_suggestion_decisions.csv' });
     const revisionHeaders = ['participant_id','grade','condition','session_id','session_title','revision_index','field_key','field_label','field_stage','field_revision_no','previous_text','text','created_at','save_reason','last_ai_message_id','last_ai_message_at','seconds_since_last_ai_reply'];
     archive.append(csvText(revisionHeaders, revisionRows), { name: 'task_revisions.csv' });
     const eventHeaders = ['participant_id','grade','condition','session_id','session_title','event_index','type','at','interaction_id','task_field_key','task_field_label','task_field_stage','duration_ms','max_chars','edit_count','current_chars','reason','message_count','dwell_ms','ai_latency_ms','potential_unsent_help_event','agent_route','scaffold_triggered','scaffold_type','route_parse_status','data_json'];
@@ -1193,18 +1200,17 @@ router.get('/export/history-session/:sessionId.zip',requireAdmin,async(req,res)=
  if(pid && !formalIds().includes(pid))return res.status(400).json({error:'只能导出S01–S30正式学生编号'});
  const exportIds=pid?[pid]:formalIds();
  let archive;try{
+ const indexed=[];
+ for(const id of exportIds)for(const prefix of [`participants/${id}/sessions/${sid}/`,`uploads/${id}/${sid}/`])indexed.push(...await storageService.listObjects(prefix,30000));
+ if(!indexed.length)return res.status(404).json({error:'当前存储命名空间没有可导出的原始对象；请检查历史存储设置，不代表旧数据必然丢失。',storage_namespace:storageService.describe().root_prefix});
  archive=openZip(res,`original_history_${sid}${pid?'_'+pid:''}.zip`);
  const stats={session_id:sid,created_at:new Date().toISOString(),storage_namespace:storageService.describe().root_prefix,student_count:exportIds.length,participant_filter:pid||'ALL',raw_objects:0,bytes:0,empty:false,missing_objects:[],note:'正式学生 S01–S30 原始对象和图片；原始路径保留在 objects/ 下。此导出只读，不覆盖原有记录。解压后请妥善保管学生敏感数据。'};
- for(const id of exportIds) {
-   for(const prefix of [`participants/${id}/sessions/${sid}/`,`uploads/${id}/${sid}/`]){
-     const objects=await storageService.listObjects(prefix,30000);
-     for(const item of objects){
+ for(const item of indexed){
        const bytes=await storageService.getObjectBuffer(item.key);
        if(bytes==null){stats.missing_objects.push(item.key);continue;}
        archive.append(bytes,{name:`objects/${item.key}`});stats.raw_objects++;stats.bytes+=bytes.length;
-     }
-   }
  }
+ stats.indexed_objects=indexed.length;stats.complete=stats.missing_objects.length===0&&stats.raw_objects===indexed.length;
  stats.empty=stats.raw_objects===0;
  archive.append(JSON.stringify(stats,null,2),{name:'MANIFEST.json'});
  archive.append('本ZIP为当前存储命名空间中该课次的实际原始数据，不是自动创建的历史副本。若以前的记录已经丢失或存储命名空间改变，此ZIP不会恢复缺失数据。\\n', {name:'README.txt'});

@@ -808,6 +808,13 @@ class ResearchService {
         version_no:null,kind:'unindexed_legacy_image',uploaded_at:'',is_legacy:true,
         original_order_unknown:true,evidence_status:'historical_blob_found_without_version_index'});
     }
+    if(sid==='W9')for(const kind of ['design','work']){
+      const key='workshop_'+kind;
+      const files=await storageService.listObjects(`${sBase(id,sid)}/workshop-v1/images/${kind}/`);
+      const entries=[];for(const item of files){const raw=await storageService.getObject(item.key);if(!raw)throw new Error('W9 image metadata missing: '+item.key);const v=JSON.parse(raw);if(v?.file_path&&v?.operation_id&&!v.is_test)entries.push(v);}
+      entries.sort((a,b)=>String(a.saved_at).localeCompare(String(b.saved_at))||String(a.operation_id).localeCompare(String(b.operation_id)));
+      if(entries.length)out[key]=entries.map((v,i)=>({...v,version_id:v.operation_id,version_no:i+1,kind:i?'revision':'draft',evidence_status:'workshop_independent_upload'}));
+    }
     for (const values of Object.values(out)) values.sort((a,b)=>
       Number(Boolean(a.original_order_unknown))-Number(Boolean(b.original_order_unknown))||
       Number(a.version_no??1)-Number(b.version_no??1)||

@@ -7,6 +7,7 @@ import authRoutes from '../../src/routes/auth.js';
 import courseRoutes from '../../src/routes/course.js';
 import chatRoutes from '../../src/routes/chat.js';
 import uploadRoutes from '../../src/routes/upload.js';
+import workshopRoutes from '../../src/routes/workshop.js';
 import adminRoutes from '../../src/routes/admin.js';
 import { securityMiddleware } from '../../src/middleware/security.js';
 
@@ -17,7 +18,8 @@ app.use(express.json({ limit: '12mb' }));
 app.use(express.urlencoded({ extended: true, limit: '12mb' }));
 app.use(cookieParser());
 app.use(express.static(join(__dirname, '../../../public')));
-app.get('/health', (req, res) => { res.setHeader('Cache-Control','no-store, max-age=0'); res.json({ ok: true, version: 'course-v12.5.4-advice-questionnaire', release: '20261123s', runtime: 'edgeone-pages-express' }); });
+app.get('/health', (req, res) => { res.setHeader('Cache-Control','no-store, max-age=0'); res.json({ ok: true, version: 'course-v12.6.4-minimal', release: '20261130e', runtime: 'edgeone-pages-express' }); });
+app.use('/api', workshopRoutes);
 app.use('/api', authRoutes);
 app.use('/api', courseRoutes);
 app.use('/api', chatRoutes);

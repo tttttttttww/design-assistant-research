@@ -1484,7 +1484,7 @@ function logResumeIfNeeded(){
   postTraceEvent('session_resumed',{last_saved_at:state.record.saved_at||'',seconds_since_last_save:delta});
   try{sessionStorage.setItem(key,'1');}catch{}
 }
-async function load(show=true, keepChat=false){try{const r=await App.api(`/session/current?participantId=${encodeURIComponent(id)}`);state=r;restoreTaskField();if((keepChat||state.chat_messages?.length)&&state.chat_messages?.length)chatOpened=true;render();logResumeIfNeeded();}catch(e){document.getElementById('app').innerHTML=`<div class="notice warn">${esc(e.message)}</div>`;}}
+async function load(show=true, keepChat=false){try{const entry=await App.api('/workshop/entry');if(entry.workshop){location.replace('/workshop.html');return;}const r=await App.api(`/session/current?participantId=${encodeURIComponent(id)}`);state=r;restoreTaskField();if((keepChat||state.chat_messages?.length)&&state.chat_messages?.length)chatOpened=true;render();logResumeIfNeeded();}catch(e){document.getElementById('app').innerHTML=`<div class="notice warn">${esc(e.message)}</div>`;}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){saveFieldsOnExit('page_hidden');markAiDraftLeft('page_hidden',true);markAiOpenLeft('page_hidden',true);}});
 window.addEventListener('pagehide',()=>saveFieldsOnExit('pagehide'));
 window.addEventListener('beforeunload',()=>saveFieldsOnExit('beforeunload'));

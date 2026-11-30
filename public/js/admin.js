@@ -37,7 +37,7 @@ let liveLastRefreshAt = '';
 const esc = App.escapeHtml;
 const fmtSeconds = v => v == null ? '—' : v < 60 ? `${v}s` : `${Math.floor(v / 60)}m ${v % 60}s`;
 
-const RELEASE_FINGERPRINT='20261123s';
+const RELEASE_FINGERPRINT='20261130e';
 async function verifyCurrentDeployment(){
   const label=document.getElementById('deployedBuildStatus');
   const btn=document.getElementById('verifyDeployment');
@@ -510,6 +510,7 @@ function scheduleLiveTimer(){
 }
 function startLiveTimer(){
   if(liveTimer) clearTimeout(liveTimer);
+  if(settings?.active_session_id==='W9'){liveAutoRefresh=false;const toggle=document.getElementById('liveToggle');if(toggle)toggle.textContent='继续自动刷新';setLiveRefreshState('第9节默认暂停自动刷新，减少课堂并发负担；可手动刷新。');return;}
   refreshLiveMonitor().finally(scheduleLiveTimer);
 }
 

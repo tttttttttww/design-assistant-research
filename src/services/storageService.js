@@ -1,5 +1,6 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import {randomUUID} from 'node:crypto';
 
 class StorageService {
   constructor() {
@@ -31,7 +32,8 @@ class StorageService {
       await store.set(this.fullKey(key), value); return;
     }
     const target = this.localPath(key); await fs.mkdir(path.dirname(target), { recursive: true });
-    await fs.writeFile(target, Buffer.isBuffer(content) ? content : String(content));
+    const temp=target+'.tmp-'+randomUUID();
+    try{await fs.writeFile(temp, Buffer.isBuffer(content) ? content : String(content));await fs.rename(temp,target);}finally{await fs.unlink(temp).catch(()=>{});}
   }
   async getObject(key) {
     const store = await this.blobStore();
@@ -60,14 +62,19 @@ class StorageService {
     const store = await this.blobStore();
     if (store) {
       const result = await store.list({ prefix: this.fullKey(prefix), limit, consistency: 'strong' });
+      if(!result||!Array.isArray(result.blobs))throw new Error('Blob list returned an invalid result');
+      if(result.cursor || result.blobs.length>=limit)throw new Error('Blob list may be truncated: split the query into smaller prefixes');
       const root = `${this.rootPrefix}/`;
-      return (result.blobs || []).map(item => ({ ...item, key: item.key.startsWith(root) ? item.key.slice(root.length) : item.key }));
+      if(result.blobs.some(item=>typeof item.key!=='string'||!item.key.startsWith(root)))throw new Error('Blob returned an unexpected storage prefix');
+      return result.blobs.map(item => ({ ...item, key: item.key.slice(root.length) }));
     }
     const rootDir = this.localPath(prefix); const results = []; const base = path.join(this.localRoot, ...this.rootPrefix.split('/'));
     const walk = async dir => {
       let entries; try { entries = await fs.readdir(dir, { withFileTypes: true }); }
       catch (err) { if (err.code === 'ENOENT') return; throw err; }
       for (const entry of entries) {
+        if(results.length>=limit) return;
+        if(entry.name.includes('.tmp-'))continue;
         const p = path.join(dir, entry.name);
         if (entry.isDirectory()) await walk(p); else {
           results.push({ key: path.relative(base, p).split(path.sep).join('/') });
@@ -75,7 +82,7 @@ class StorageService {
         }
       }
     };
-    await walk(rootDir); return results;
+    await walk(rootDir); if(results.length>=limit)throw new Error('Local list may be truncated: split the query into smaller prefixes');return results;
   }
   async deletePrefix(prefix) { for (const row of await this.listObjects(prefix)) await this.deleteObject(row.key); }
   // Read-only diagnostic: searches object metadata without copying or deleting data.
@@ -92,7 +99,7 @@ class StorageService {
       run_id: this.runId,
       root_prefix: this.rootPrefix,
       blob_store_name: process.env.BLOB_STORE_NAME || '',
-      storage_mode: this.forceLocal ? 'local' : 'blob',
+      storage_mode: this.forceLocal || (!process.env.BLOB_STORE_NAME&&process.env.NODE_ENV!=='production') ? 'local' : 'blob',
     };
   }
 }

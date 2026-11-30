@@ -1,0 +1,3 @@
+Command: python scripts/workshop-browser-v1262-test.py
+Result: blocked before DOM/IndexedDB interactions: Playwright Page.goto: net::ERR_BLOCKED_BY_ADMINISTRATOR at local HTTP fixture address.
+Browser test not completed. No cloud, real school network or actual Coze integration tested.

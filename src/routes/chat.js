@@ -7,6 +7,7 @@ import { storageService } from '../services/storageService.js';
 import { getSessionConfig, COMMON_AI_RESPONSE_RULES, AI_VARIANT_RUNTIME_RULES, AI_VARIANT_RUNTIME_RULES_V2 } from '../config/researchConfig.js';
 import { isAllowedParticipant, normalizeParticipantId, validateMessage, isTestParticipant } from '../utils/validators.js';
 import { parseAgentRouting } from '../utils/agentRouting.js';
+import { control as workshopControl, WORKSHOP_AI_CONTEXT } from '../services/workshopService.js';
 import { scaffoldV2Enabled } from '../utils/scaffoldV2Mode.js';
 
 const router = express.Router();
@@ -33,6 +34,19 @@ async function access(req, id, sid) {
   if (Array.isArray(settings.locked_session_ids) && settings.locked_session_ids.includes(sid)) throw Object.assign(new Error('老师已结束并锁定本阶段，AI记录已停止。'), { status: 409 });
   const config = getSessionConfig(sid);
   if (!config || config.ai_mode === 'none') throw Object.assign(new Error('本节课没有AI助手。'), { status: 409 });
+  if(sid==='W9'){
+    const c=await workshopControl();
+    if(c.assessment_only)throw Object.assign(new Error('独立测评期间暂不开放AI对话。'),{status:409});
+    if(String(req.headers['x-workshop-v1']||'')==='1'){
+      if(isTestParticipant(id)||!c.roster.includes(id))throw Object.assign(new Error('请使用教师隔离测试入口或联系老师。'),{status:403});
+      const participant=await researchService.getParticipant(id);
+      const variant=await researchService.effectiveVariantFor(id,sid,participant);
+      if(!['free','supported'].includes(variant))throw Object.assign(new Error('请等待老师完成课堂设置。'),{status:409});
+      const record=await researchService.getSessionRecord(id,sid);
+      if(record.submitted_at)throw Object.assign(new Error('原课次已锁定，请老师先核实已有记录；不要删除历史。'),{status:409});
+      return {record,ai_variant:variant,task_progress:null,workshop:true};
+    }
+  }
   await researchService.assertTaskAccess(id, sid);
   const state = await researchService.currentState(id);
   if (state.record.submitted_at) throw Object.assign(new Error('你已将本阶段标记为完成。如需继续，请先点击“继续修改”。'), { status: 409 });
@@ -116,7 +130,8 @@ router.post('/chat/send', imageUpload.single('image'), async (req, res) => {
     const config = getSessionConfig(sid);
     const completedTaskSteps = state?.task_progress?.completed_steps || [];
     const pendingTaskStep = config?.task_flow?.steps?.find(step=>!completedTaskSteps.includes(step.key)) || config?.task_flow?.steps?.at(-1) || null;
-    const expectedTaskPhase = pendingTaskStep?.task_phase || '';
+    const workshopPhase=String(req.body?.workshopPhase||'');
+    const expectedTaskPhase = state.workshop&&['portfolio','review','improve'].includes(workshopPhase)?`workshop_${workshopPhase}`:pendingTaskStep?.task_phase || '';
     const taskContext = safeTaskContext(req.body?.taskContext, config, expectedTaskPhase);
     const clientSentAt = String(req.body?.clientSentAt || '').trim();
     if (req.file && config?.chat_image_enabled === false) return res.status(400).json({ error: '本节任务不使用聊天图片，请直接用文字与AI交流。' });
@@ -142,8 +157,8 @@ router.post('/chat/send', imageUpload.single('image'), async (req, res) => {
     const useResponsiveV2 = scaffoldV2Enabled({participantId:id,variant:state.ai_variant});
     const variantRules = useResponsiveV2 ? AI_VARIANT_RUNTIME_RULES_V2 : (AI_VARIANT_RUNTIME_RULES[state.ai_variant] || AI_VARIANT_RUNTIME_RULES.free);
     const variantResponseRules = `【回答规则】\n${variantRules.map(x => `- ${x}`).join('\n')}`;
-    const baseTaskContextText = firstStudentTurn ? `${await researchService.hiddenContextForChat(sid)}\n\n` : '';
-    const phaseContext = pendingTaskStep ? `当前活动阶段：${pendingTaskStep.label}。请根据学生具体提问、检查事实与真实进度提供帮助，不得替学生编造检查或测试结论。` : '';
+    const baseTaskContextText = state.workshop ? `${WORKSHOP_AI_CONTEXT}\n\n` : firstStudentTurn ? `${await researchService.hiddenContextForChat(sid)}\n\n` : '';
+    const phaseContext = state.workshop ? `当前活动：${({portfolio:'整理作品档案',review:'观察同伴作品并提出具体改进建议',improve:'判断同伴建议并自主修改及验证'})[workshopPhase]||'作品完善'}。请结合学生真实问题提供帮助，不替学生编造观察、评价或测试结论。` : pendingTaskStep ? `当前活动阶段：${pendingTaskStep.label}。请根据学生具体提问、检查事实与真实进度提供帮助，不得替学生编造检查或测试结论。` : '';
     const taskContextText = `${baseTaskContextText}${phaseContext ? `【当前活动阶段】\n${phaseContext}\n\n` : ''}`;
     const hidden = `${taskContextText}${commonResponseRules}\n\n${variantResponseRules}\n\n【学生实际输入】\n${message}`;
     interactionId = uuidv4();
