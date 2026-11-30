@@ -16,7 +16,7 @@ const a=image('S01','W8','l08_design_versions','design-a.png'),b=image('S01','W8
 try{
  assert.equal(s.describe().root_prefix,'runs/isolated-workshop-test/course-v11-enhanced');
  // 30-student assignment balance and no self/duplicates, including small attendance sizes.
- for(let n=4;n<=30;n++){const roster=w.IDS.slice(0,n),counts=Object.fromEntries(roster.map(x=>[x,0]));for(const id of roster){const result=w.assignments(id,roster);assert.equal(result.length,3);assert.equal(new Set(result).size,3);assert.ok(!result.includes(id));for(const to of result)counts[to]++;}assert.ok(Object.values(counts).every(x=>x===3));}
+ for(let n=4;n<=30;n++){const roster=w.IDS.slice(0,n),works=[...new Set(roster.map(x=>w.workId(x,roster)))],counts=Object.fromEntries(works.map(x=>[x,0]));for(const id of roster){const result=w.assignments(id,roster);assert.equal(result.length,Math.min(3,works.length-1));assert.equal(new Set(result).size,result.length);assert.ok(result.every(x=>!w.sameWork(id,x,roster)));for(const to of result)counts[to]++;}assert.ok(Math.max(...Object.values(counts))-Math.min(...Object.values(counts))<=1);}
  await write('participants/S01/sessions/W8/record.json',{artifacts:{l08_design_versions:a,l08_showcase_photo:b},text_fields:{l08_dt_empathize:'真实历史需求'}});
  const original=await s.getObject('participants/S01/sessions/W8/record.json');
  const h=await w.history('S01');assert.equal(h.candidates.design[0].ref,a.file_path);assert.equal(h.candidates.work[0].ref,b.file_path);assert.equal(h.oldSteps.empathize,'真实历史需求');assert.equal((await w.history('S03')).candidates.design.length,0);
@@ -37,8 +37,10 @@ try{
  const nextTest=await w.resetTest(test);assert.notEqual(nextTest.token,test.token);await assert.rejects(()=>w.testContext(test.token),/已经结束/);assert.equal((await w.rows(nextTest,'portfolio')).length,0);assert.equal(JSON.stringify(await w.rows(ctx,'portfolio')),formalBefore);assert.equal(await s.getObject('participants/S01/sessions/W8/record.json'),original);
  // Published snapshots and hidden counts; no test votes in the official total.
  await w.save(ctx2,'portfolio',randomUUID(),{title:'第二份作品',steps,design:a,work:b,complete:true});
- const c=await w.setControl({vote_action:'open'});assert.equal(c.vote_cards.length,2);assert.equal(c.vote_state,'open');await assert.rejects(()=>w.setControl({roster:w.IDS.slice(0,10)}),/已固定/);
- await w.save(ctx,'vote',randomUUID(),{choices:['S02'],submitted:true});const closed=await w.setControl({vote_action:'close'});const votes=await w.officialVoteResults(closed);assert.equal(votes.voters,1);assert.equal(votes.counts.S02,1);assert.equal(votes.counts.S01,0);
+ assert.equal((await w.voteStatus(await w.control())).vote_state,'not_open');
+ for(const id of w.IDS.slice(2,15))await w.save({id},'portfolio',randomUUID(),{title:id,complete:true});
+ const c=await w.voteStatus(await w.control());assert.equal(c.vote_cards.length,14);assert.equal(c.submitted_count,15);assert.equal(c.vote_state,'open');await assert.rejects(()=>w.setControl({roster:w.IDS.slice(0,10)}),/已固定/);
+ await w.save(ctx,'vote',randomUUID(),{choices:['S02'],submitted:true});const final=await w.setControl({vote_action:'finalize'});await assert.rejects(()=>w.setControl({vote_action:'close'}),/3分钟/);const votes=await w.officialVoteResults(final);assert.equal(votes.voters,1);assert.equal(votes.counts.S02,1);assert.equal(votes.counts.S01,0);const closed=final;
  // Historical export distinguishes genuine zero, good data, and corrupt object.
  const empty=await readChatExport('W7','S01');assert.equal(empty.messages.length,0);assert.equal(empty.errors.length,0);
  const k='participants/S01/sessions/W7/chat/messages/00001.json';await write(k,{participant_id:'S01',course_session_id:'W7',message_index:1,role:'user',content:'=1+1'});
