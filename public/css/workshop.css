@@ -26,3 +26,18 @@ header{background:rgba(255,253,250,.94);color:var(--ink);border-bottom:1px solid
 
 /* Closed-vote gallery: local presentation only. */
 .gallery-toolbar{margin:12px 0}.closed-gallery .gallery-card{border-radius:12px;overflow-wrap:anywhere}.closed-gallery .photo{height:220px;max-height:220px}.gallery-card.gallery-excluded{opacity:.55;border:1px dashed #9da8a4}.closed-gallery .gallery-select{display:flex;align-items:center;gap:7px;border:0;padding:4px 0;margin:0;color:#596866;font-size:14px}.gallery-capture-controls{justify-content:flex-end;margin-bottom:10px}.gallery-capture-panel h1{text-align:center;margin-bottom:18px}.gallery-capture-panel{padding:18px}body:has(#galleryScreenshot) #nav,body:has(#galleryScreenshot) header,body:has(#galleryScreenshot) #ai,body:has(#galleryScreenshot) #banner{display:none!important}@media print{.gallery-capture-controls{display:none!important}.gallery-card{break-inside:avoid}}
+
+/* Wide capture layout only; existing voting and filtering layouts are unchanged. */
+body:has(#galleryScreenshot) main{width:100%;max-width:none;padding:8px 14px}
+body:has(#galleryScreenshot) .workspace{display:block;width:100%;max-width:none}
+#galleryScreenshot{width:100%;max-width:1840px;margin:auto}
+#galleryScreenshot .gallery-capture-controls{margin:0 0 8px;gap:8px}
+#galleryScreenshot .gallery-layout-label{margin:0;color:#596866;font-size:14px}
+#galleryScreenshot #galleryCols{width:auto;min-width:110px;padding:6px 10px}
+#galleryScreenshot .gallery-capture-panel{padding:12px;margin:0}
+#galleryScreenshot .gallery-capture-panel h1{font-size:22px;margin:0 0 12px}
+#galleryScreenshot #captureGrid{grid-template-columns:repeat(var(--capture-cols,6),minmax(0,1fr));gap:8px}
+#galleryScreenshot .gallery-card{min-width:0;padding:7px;gap:3px;border-radius:9px;font-size:13px;line-height:1.35}
+#galleryScreenshot .gallery-card .photo{width:100%;height:auto;aspect-ratio:4/3;max-height:none;object-fit:contain;margin:0 0 3px}
+#galleryScreenshot .gallery-card span{overflow-wrap:anywhere}
+@media print{body:has(#galleryScreenshot) main{padding:0}#galleryScreenshot .gallery-capture-controls{display:none!important}}

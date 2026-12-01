@@ -96,14 +96,19 @@ async function vote(seq){
  let choices=getDraft('vote')?.choices??r.vote?.choices??[],seen=new Set(r.cards.map(c=>c.student_id)),newIds=new Set(),busy=false,showClosedWorks=false;
 
  const galleryKey='workshop:closed-gallery:v1:'+JSON.stringify([test?'test:'+testToken:'formal',id,r.final_at||'',r.cards.map(c=>c.student_id).sort()]);
- let hiddenWorks=new Set(),galleryEdit=false,screenshotMode=false;
+ let hiddenWorks=new Set(),galleryEdit=false,screenshotMode=false,captureCols=6;
  try{const saved=JSON.parse(localStorage.getItem(galleryKey)||'[]');if(Array.isArray(saved))hiddenWorks=new Set(saved.filter(x=>typeof x==='string'));}catch{}
  function saveGallerySelection(){try{localStorage.setItem(galleryKey,JSON.stringify([...hiddenWorks]));}catch{}}
  function galleryCards(edit=false){const cards=edit?r.cards:r.cards.filter(c=>!hiddenWorks.has(c.student_id));return cards.map(c=>'<div class="vote-card gallery-card'+(edit&&hiddenWorks.has(c.student_id)?' gallery-excluded':'')+'">'+photo(c.work).replace('loading="lazy"','loading="eager"')+'<b>'+esc(c.owner_label||c.student_id)+'</b><span>'+esc(c.title||'')+'</span>'+(edit?'<label class="gallery-select"><input type="checkbox" data-gallery-hide="'+esc(c.student_id)+'" '+(hiddenWorks.has(c.student_id)?'checked':'')+'> 隐藏此作品</label>':'')+'</div>').join('')||'<p class="muted">暂无展示作品，请恢复全部或调整筛选。</p>';}
  function galleryCount(){return r.cards.filter(c=>!hiddenWorks.has(c.student_id)).length;}
  function closedContent(){const toggle=btn('toggleClosedWorks',showClosedWorks?'查看投票结果':'查看全部作品',true);if(!showClosedWorks)return '<div class="row" style="margin:12px 0">'+toggle+'</div>'+ `<div>${Object.entries(r.results?.counts||{}).sort((a,b)=>b[1]-a[1]).map(([id,n])=>`<p>${esc(r.cards.find(c=>c.student_id===id)?.owner_label||id)}：${n}票</p>`).join('')}</div>`;
  return '<div class="row gallery-toolbar">'+toggle+btn('editGallery',galleryEdit?'完成筛选':'筛选作品',true)+btn('resetGallery','恢复全部',true)+btn('captureGallery','截图模式',true)+'</div><p class="muted">当前展示 '+galleryCount()+' / '+r.cards.length+' 份作品'+(galleryEdit?' · 勾选不想展示的作品，原始数据不变。':' · 仅本机筛选，不影响投票结果。')+'</p><div class="votegrid closed-gallery">'+galleryCards(galleryEdit)+'</div>';}
- function renderScreenshot(){page.innerHTML='<div id="galleryScreenshot"><div class="row gallery-capture-controls">'+btn('exitGalleryCapture','退出截图模式',true)+'</div><div class="panel gallery-capture-panel"><h1>'+(galleryCount()===r.cards.length?'学生作品展示':'部分学生作品展示')+'</h1><div class="votegrid closed-gallery">'+galleryCards(false)+'</div></div></div>';$('exitGalleryCapture').onclick=()=>{screenshotMode=false;render();};}
+
+ function renderScreenshot(){
+  page.innerHTML='<div id="galleryScreenshot"><div class="row gallery-capture-controls"><label class="gallery-layout-label" for="galleryCols">横版布局</label><select id="galleryCols" aria-label="每行作品数量">'+[3,4,5,6,7,8].map(n=>'<option value="'+n+'" '+(n===captureCols?'selected':'')+'>每行 '+n+' 件</option>').join('')+'</select>'+btn('exitGalleryCapture','退出截图模式',true)+'</div><div class="panel gallery-capture-panel"><h1>'+(galleryCount()===r.cards.length?'学生作品展示':'部分学生作品展示')+'</h1><div id="captureGrid" class="votegrid closed-gallery" style="--capture-cols:'+captureCols+'">'+galleryCards(false)+'</div></div></div>';
+  $('galleryCols').onchange=()=>{const n=Number($('galleryCols').value);if([3,4,5,6,7,8].includes(n)){captureCols=n;$('captureGrid').style.setProperty('--capture-cols',String(n));}};
+  $('exitGalleryCapture').onclick=()=>{screenshotMode=false;render();};
+ }
  function bindGallery(){ $('toggleClosedWorks').onclick=()=>{showClosedWorks=!showClosedWorks;galleryEdit=false;render();};if(!showClosedWorks)return;
  $('editGallery').onclick=()=>{galleryEdit=!galleryEdit;render();};$('resetGallery').onclick=()=>{hiddenWorks.clear();saveGallerySelection();render();};
  $('captureGallery').onclick=()=>{if(!galleryCount()){banner('请至少保留一份作品再截图。');return;}galleryEdit=false;screenshotMode=true;render();};
