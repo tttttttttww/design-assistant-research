@@ -1,4 +1,5 @@
 import express from 'express';
+import {installDesignReview} from './designReview.js';
 import { researchService } from '../services/researchService.js';
 import { isAllowedParticipant, normalizeParticipantId, isTestParticipant } from '../utils/validators.js';
 import { getSessionConfig } from '../config/researchConfig.js';
@@ -202,4 +203,5 @@ router.post('/peer/review',async(req,res)=>{
   }catch(e){res.status(e.status||500).json({error:e.message||'同伴评价保存失败'});}
 });
 
+installDesignReview(router);
 export default router;

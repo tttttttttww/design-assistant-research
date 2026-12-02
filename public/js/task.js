@@ -1249,6 +1249,9 @@ function wirePrototypeBook(){
 
 function render(){
   const s=state.session,r=state.record;
+  let reviewLink=document.getElementById("designReviewLink");
+  if(s.id==="W10"&&!reviewLink){reviewLink=document.createElement("a");reviewLink.id="designReviewLink";reviewLink.className="btn secondary mini";reviewLink.href="/design-review.html";reviewLink.textContent="设计回顾";switchStudentBtn?.before(reviewLink);}
+  if(reviewLink)reviewLink.hidden=s.id!=="W10";
   document.title=`${s.student_label||s.title} · 设计思维工作坊`;
   if(state.learning_gate==='orientation'){
     document.getElementById('app').innerHTML=`${s.id==='W8'?'':`<div class="course-header"><span class="eyebrow">${esc(s.student_label||s.title)}</span><div><h1>${esc(s.title)}</h1><p>${esc(s.subtitle)}</p></div></div>`}${orientationHtml()}`;
