@@ -231,7 +231,7 @@ function taskCard(s){
   const resources=(s.resources||[]).length && !s.task_flow ? `<div class="resource-pack"><div class="resource-pack-head"><span class="eyebrow">任务资料包</span><h3>先看共同资料，再开始判断</h3><p class="small">所有同学看到相同资料。请根据资料完成任务；右侧AI助手全程可用。</p></div><div class="resource-grid">${s.resources.map(r=>`<article class="resource-card"><h4>${esc(r.title)}</h4><ul>${(r.items||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></article>`).join('')}</div></div>` : '';
   const materials=!s.task_flow?materialBankHtml(s.materials||[]):'';
   if(s.task_flow)return `<section class="task-box"><h1>${esc(s.title)}</h1><p class="lead">${esc(s.subtitle)}</p><p class="small">每节先检查真实成果，再完成当前任务；下课前回顾今天的AI交流。没做完可以保存。</p></section>`;
-  return `<section class="task-box"><span class="eyebrow">${esc(s.student_label)}</span><h1>${esc(s.title)}</h1><p class="lead">${esc(s.subtitle)}</p><div class="brief-list">${s.brief.map(x=>`<p>${esc(x)}</p>`).join('')}</div>${resources}${materials}<h3>本节你需要完成的内容</h3><ul class="requirements">${s.requirements.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></section>`;
+  return `<section class="task-box">${/^W[1-8]$/.test(s.id)?'<span class="eyebrow">任务情境</span><h1>了解今天的设计任务</h1>':`<span class="eyebrow">${esc(s.student_label)}</span><h1>${esc(s.title)}</h1><p class="lead">${esc(s.subtitle)}</p>`}<div class="brief-list">${s.brief.map(x=>`<p>${esc(x)}</p>`).join('')}</div>${resources}${materials}<h3>本节你需要完成的内容</h3><ul class="requirements">${s.requirements.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></section>`;
 }
 
 function carryCard(carry){
@@ -1249,6 +1249,7 @@ function wirePrototypeBook(){
 
 function render(){
   const s=state.session,r=state.record;
+  document.body.dataset.coursePolish=/^W[1-8]$/.test(s.id)?'1':'0';
   let reviewLink=document.getElementById("designReviewLink");
   if(s.id==="W10"&&!reviewLink){reviewLink=document.createElement("a");reviewLink.id="designReviewLink";reviewLink.className="btn secondary mini";reviewLink.href="/design-review.html";reviewLink.textContent="设计回顾";switchStudentBtn?.before(reviewLink);}
   if(reviewLink)reviewLink.hidden=s.id!=="W10";
