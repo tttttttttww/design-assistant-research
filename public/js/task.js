@@ -1136,7 +1136,7 @@ async function submitW8Step(stepKey){
   const count=useTotal?(state.session.task_flow.steps||[]).reduce((sum,x)=>sum+w8Count(x.key),0):w8Count(stepKey);
   const minimum=Number(useTotal?step.min_ai_exchanges_total:step.min_ai_exchanges||0);
   if(count<minimum){alert(`当前已完成${count}轮完整AI对话，还需要${minimum-count}轮。你可以继续与AI讨论，也可以先保存进度并下节课继续。`);return;}
-  if(!confirm(`确认提交${step.label}吗？提交后${stepKey==='task1'?'进入五步设计过程填写。':stepKey==='task2'&&state.session.id==='W8'?'发布作品后解锁同伴互评。':stepKey==='task3'&&state.session.id==='W8'?'进入第四步记录AI建议。':'本课记录将标记为完成并锁定AI对话。'}未完成的内容请先保存进度。`))return;
+  if(!confirm(`确认提交${step.label}吗？提交后${stepKey==='task1'?(state.session.id==='W10'?'进入作品收尾与确认。':'进入五步设计过程填写。'):stepKey==='task2'&&state.session.id==='W8'?'发布作品后解锁同伴互评。':stepKey==='task3'&&state.session.id==='W8'?'进入第四步记录AI建议。':'本课记录将标记为完成并锁定AI对话。'}未完成的内容请先保存进度。`))return;
   try{
     cancelQueuedAutoSave();await saveChain;await persistCurrentFields({showStatus:true,saveReason:`${stepKey}_submit`});
     const result=await App.api('/session/step-submit',{method:'POST',body:JSON.stringify({participantId:id,sessionId:state.session.id,stepKey,textFields:collectFields(),saveContext:saveContext(`${stepKey}_submit`)})});
@@ -1254,6 +1254,13 @@ function render(){
   if(s.id==="W10"&&!reviewLink){reviewLink=document.createElement("a");reviewLink.id="designReviewLink";reviewLink.className="btn secondary mini";reviewLink.href="/design-review.html";reviewLink.textContent="设计回顾";switchStudentBtn?.before(reviewLink);}
   if(reviewLink)reviewLink.hidden=s.id!=="W10";
   document.title=`${s.student_label||s.title} · 设计思维工作坊`;
+  if(s.id==='W10'&&!r.submitted_at&&!state.session_locked&&state.history_review_status?.complete!==true&&!state.history_review_deferred){
+    const progress=state.history_review_status;
+    document.getElementById('app').innerHTML=`<div class="course-header"><div><h1>辅助绘画装置：设计回顾与成果确认</h1><p>第10节</p></div></div><section class="card"><h2>任务一 · 历史AI帮助回顾</h2><p>${progress?.error?'历史记录暂时无法读取，请重试。':progress?.survey_complete?'共同回顾已完成，请继续历史提问回顾。':progress?.total?'已完成 '+progress.answered+' / '+progress.total+' 条回复':'进入回顾，按真实情况完成调查。'}</p><div class="row"><a class="btn orange" href="/design-review.html">进入回顾任务</a><button type="button" class="btn secondary" id="retryHistoryReview">重新读取</button><button type="button" class="btn ghost" id="deferHistoryReview">先整理作品，稍后回顾</button></div><p class="small">回顾未完成时可以先保存作品进度，完成回顾后才能提交本节。</p></section>`;
+    document.getElementById('retryHistoryReview').onclick=()=>load();
+    document.getElementById('deferHistoryReview').onclick=()=>{state.history_review_deferred=true;render()};
+    return;
+  }
   if(state.learning_gate==='orientation'){
     document.getElementById('app').innerHTML=`${s.id==='W8'?'':`<div class="course-header"><span class="eyebrow">${esc(s.student_label||s.title)}</span><div><h1>${esc(s.title)}</h1><p>${esc(s.subtitle)}</p></div></div>`}${orientationHtml()}`;
     wireOrientation();
@@ -1494,7 +1501,7 @@ function logResumeIfNeeded(){
   postTraceEvent('session_resumed',{last_saved_at:state.record.saved_at||'',seconds_since_last_save:delta});
   try{sessionStorage.setItem(key,'1');}catch{}
 }
-async function load(show=true, keepChat=false){try{const entry=await App.api('/workshop/entry');if(entry.workshop){location.replace('/workshop.html');return;}const r=await App.api(`/session/current?participantId=${encodeURIComponent(id)}`);state=r;restoreTaskField();if((keepChat||state.chat_messages?.length)&&state.chat_messages?.length)chatOpened=true;render();logResumeIfNeeded();}catch(e){document.getElementById('app').innerHTML=`<div class="notice warn">${esc(e.message)}</div>`;}}
+async function load(show=true, keepChat=false){try{const entry=await App.api('/workshop/entry');if(entry.workshop){location.replace('/workshop.html');return;}const r=await App.api(`/session/current?participantId=${encodeURIComponent(id)}`);const deferred=state?.session?.id==='W10'&&state.history_review_deferred;state=r;if(state.session?.id==='W10'&&!state.record?.submitted_at&&!state.session_locked){state.history_review_deferred=!!deferred;try{state.history_review_status=await App.api('/design-review/status?participantId='+encodeURIComponent(id))}catch(e){state.history_review_status={error:e.message}}}restoreTaskField();if((keepChat||state.chat_messages?.length)&&state.chat_messages?.length)chatOpened=true;render();logResumeIfNeeded();}catch(e){document.getElementById('app').innerHTML=`<div class="notice warn">${esc(e.message)}</div>`;}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){saveFieldsOnExit('page_hidden');markAiDraftLeft('page_hidden',true);markAiOpenLeft('page_hidden',true);}});
 window.addEventListener('pagehide',()=>saveFieldsOnExit('pagehide'));
 window.addEventListener('beforeunload',()=>saveFieldsOnExit('beforeunload'));
