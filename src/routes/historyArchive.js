@@ -9,7 +9,7 @@ import {SESSIONS} from '../config/researchConfig.js';
 import {classify,assignment,validAssignment,sidToActual,TYPE_LABELS} from '../services/historyArchive.js';
 const router=express.Router(),root='historical-archive-v1';
 router.use('/history-archive',requireAdmin,(req,res,next)=>{res.setHeader('Cache-Control','no-store');next()});
-const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:8*1024*1024,fieldSize:1024*1024,fields:6,files:1}});
+const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:8*1024*1024,fieldSize:1024*1024,fields:8,files:1}});
 const hash=x=>createHash('sha256').update(x).digest('hex');
 const err=(message,status=400)=>Object.assign(new Error(message),{status});
 const wrap=f=>async(req,res)=>{try{await f(req,res)}catch(e){console.error('history archive',e);res.status(e.status||503).json({error:e.status?e.message:'归档读取或保存失败，请重试；原始研究记录未修改。'})}};
@@ -46,15 +46,21 @@ const guard=(req,res,next)=>req.get('X-History-Archive')==='1'?next():res.status
 router.get('/history-archive/catalog',wrap(async(req,res)=>res.json({sessions:SESSIONS.filter(s=>sidToActual(s.id)).map(s=>({sid:s.id,lesson:sidToActual(s.id),title:s.title})).sort((a,b)=>a.lesson-b.lesson),types:TYPE_LABELS})));
 router.post('/history-archive/preview',guard,upload.single('file'),wrap(async(req,res)=>{const x=parse(req.file,req.body.path,req.body.scheme);res.json({hash:hash(req.file.buffer),kind:x.kind,rows:x.rows.map(z=>({key:z.key,...z.suggestion,excerpt:JSON.stringify(z.row).slice(0,260)}))})}));
 router.post('/history-archive/commit',guard,upload.single('file'),wrap(async(req,res)=>{
- if(req.body.confirm!=='CONFIRMED')throw err('尚未确认');const p=req.body.path,x=parse(req.file,p,req.body.scheme),sha=hash(req.file.buffer);if(sha!==req.body.hash)throw err('文件内容与预览不一致');
- let choices;try{choices=JSON.parse(req.body.choices)}catch{throw err('归档方案无效')};if(!Array.isArray(choices)||choices.length!==x.rows.length)throw err('归档行数不一致');
- const map=new Map(choices.map(a=>[a.key,assignment(a)]));if(map.size!==x.rows.length||x.rows.some(z=>!validAssignment(map.get(z.key)||{})))throw err('仍有待确认项');
- const fileKey=root+'/files/'+sha+'.'+ext(p);
- let added=0,duplicates=0;const batch=[];
- for(const z of x.rows){const a=map.get(z.key),rid=hash(JSON.stringify([sha,z.key])),marker=root+'/assignments/'+sha+'/'+rid+'.json',old=await storage.getObject(marker);if(old){const v=JSON.parse(old);if(v.id!==a.id||v.sid!==a.sid||v.type!==a.type)throw err('相同原始记录已归入其他位置，请先核查冲突：'+z.key,409)}batch.push({z,a,rid,marker})}
- if(!(await storage.getObjectBuffer(fileKey)))await storage.putObject(fileKey,req.file.buffer);
- for(const {z,a,rid,marker} of batch){const key=root+'/index/'+a.sid+'/'+a.id+'/'+rid+'.json';if(await storage.getObject(key)){duplicates++}else{await storage.putObject(key,JSON.stringify({...a,key:z.key,sha,path:p,fileKey,kind:x.kind,record:z.row,source:'historical_import',scheme:req.body.scheme,imported_at:new Date().toISOString()}));added++}await storage.putObject(marker,JSON.stringify(a))}
- res.json({added,duplicates,sha})
+ if(req.body.confirm!=='CONFIRMED')throw err('尚未确认');
+ const p=req.body.path,e=ext(p),sha=String(req.body.hash||'');if(!pathOK(p)||!['xlsx','csv','json','txt','png','jpg','jpeg','webp'].includes(e)||!/^[a-f0-9]{64}$/.test(sha))throw err('文件标识无效');
+ const fileKey=root+'/files/'+sha+'.'+e;let file=req.file;
+ if(!file){const b=await storage.getObjectBuffer(fileKey);if(!b)throw err('原文件尚未保存，请重新选择文件');file={buffer:b}}
+ if(hash(file.buffer)!==sha)throw err('文件内容与预览不一致');
+ const x=parse(file,p,req.body.scheme);
+ let choices;try{choices=JSON.parse(req.body.choices)}catch{throw err('归档方案无效')};
+ const offset=Number(req.body.start||0);if(!Number.isInteger(offset)||offset<0||offset>=x.rows.length||!Array.isArray(choices)||choices.length!==Math.min(25,x.rows.length-offset))throw err('归档批次无效');
+ const subset=x.rows.slice(offset,offset+25),map=new Map(choices.map(a=>[a.key,assignment(a)]));if(map.size!==subset.length||subset.some(z=>!validAssignment(map.get(z.key)||{})))throw err('仍有待确认项');
+ const batch=await Promise.all(subset.map(async z=>{const a=map.get(z.key),rid=hash(JSON.stringify([sha,z.key])),marker=root+'/assignments/'+sha+'/'+rid+'.json',old=await storage.getObject(marker);if(old){const v=JSON.parse(old);if(v.id!==a.id||v.sid!==a.sid||v.type!==a.type)throw err('相同原始记录已归入其他位置，请先核查冲突：'+z.key,409)}return {z,a,rid,marker}}));
+ if(req.file&&!(await storage.getObjectBuffer(fileKey)))await storage.putObject(fileKey,file.buffer);
+ let added=0,duplicates=0;for(let i=0;i<batch.length;i+=5)await Promise.all(batch.slice(i,i+5).map(async({z,a,rid,marker})=>{
+ const key=root+'/index/'+a.sid+'/'+a.id+'/'+rid+'.json';if(await storage.getObject(key)){duplicates++}else{await storage.putObject(key,JSON.stringify({...a,key:z.key,sha,path:p,fileKey,kind:x.kind,record:z.row,source:'historical_import',scheme:req.body.scheme,imported_at:new Date().toISOString()}));added++}await storage.putObject(marker,JSON.stringify(a))
+ }));
+ res.json({added,duplicates,sha,next:offset+subset.length<x.rows.length?offset+subset.length:null})
 }));
 router.get('/history-archive/records/:sid',wrap(async(req,res)=>{
  const sid=req.params.sid,id=String(req.query.id||'');if(!sidToActual(sid)||id&&!validAssignment({id,sid,type:'other'}))throw err('课次或编号无效');const prefix=root+'/index/'+sid+'/'+(id?id+'/':'');const keys=await storage.listObjects(prefix,10000);
