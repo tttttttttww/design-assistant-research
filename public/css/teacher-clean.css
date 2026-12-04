@@ -1,0 +1,39 @@
+/* Teacher-only presentation polish. No data or application state changes. */
+:root{--teacher-green:#174f49;--teacher-ink:#253b35;--teacher-muted:#65776c;--teacher-line:#dde4da;--teacher-paper:#fffefa}
+body.teacher-clean{color:var(--teacher-ink)}
+.teacher-clean h1,.teacher-clean h2,.teacher-clean h3{letter-spacing:0}
+.teacher-clean .eyebrow{display:none}
+.teacher-clean a{ text-underline-offset:3px }
+.teacher-clean .panel,.teacher-clean .subpanel,.teacher-clean .card,.teacher-clean .record,.teacher-clean .lesson{box-shadow:none}
+.teacher-clean .panel,.teacher-clean .subpanel{border-color:var(--teacher-line);border-radius:14px}
+.teacher-clean .panel{background:var(--teacher-paper)}
+.teacher-clean .subpanel{background:var(--teacher-paper)}
+.teacher-clean .metric{background:var(--teacher-paper);border:1px solid var(--teacher-line);border-radius:12px}
+.teacher-clean .metric strong{font-variant-numeric:tabular-nums}
+.teacher-clean .record{background:#fafbf7;border-color:var(--teacher-line);border-radius:10px}
+.teacher-clean .record-heading .source{background:transparent;padding:0;color:var(--teacher-muted);font-weight:400}
+.teacher-clean .record-heading .source.native{background:transparent;color:var(--teacher-muted)}
+.teacher-clean .record-heading .source.imported{color:#8a633d}
+.teacher-clean .project-card{background:var(--teacher-paper);border-color:var(--teacher-line);min-height:112px;border-radius:12px;gap:7px}
+.teacher-clean .project-card:hover{background:#edf3e9;border-color:#91b19e}
+.teacher-clean .project-number{font-size:17px;font-weight:600;color:#658c78}
+.teacher-clean .project-card strong{font-size:18px}
+.teacher-clean .project-open{display:none}
+.teacher-clean .student-record{border-radius:8px;box-shadow:none}
+.teacher-clean .record-section-heading h3{font-size:16px}
+.teacher-clean .record-section-heading .muted{font-size:11px}
+.teacher-clean .filters button{border-radius:8px}
+.teacher-clean .chart-legend{margin:4px 0 8px}
+.teacher-clean .tablewrap table{border-spacing:3px}
+.teacher-clean .tablewrap td button{border-radius:5px;min-height:25px;padding:4px}
+.teacher-clean .live-monitor-card{box-shadow:none}
+.teacher-clean .live-monitor-head h2{margin:0}
+.teacher-clean .admin-panel-title{font-size:25px;letter-spacing:0}
+.teacher-clean #overview{margin-top:20px}
+.teacher-clean #currentTitle{font-size:20px}
+.teacher-clean details>summary{cursor:pointer;text-underline-offset:3px}
+.teacher-clean #status:empty,.teacher-clean .live-refresh-state:empty{display:none}
+.teacher-clean .record-meta summary{font-size:12px;color:var(--teacher-muted)}
+.teacher-clean .nav-primary,.teacher-clean nav button{transition:background-color .15s ease}
+@media(prefers-reduced-motion:reduce){.teacher-clean *{transition:none!important}}
+@media(max-width:650px){.teacher-clean .project-card{min-height:100px}.teacher-clean .metric strong{font-size:23px}}
