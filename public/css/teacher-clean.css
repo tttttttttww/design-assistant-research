@@ -37,3 +37,5 @@ body.teacher-clean{color:var(--teacher-ink)}
 .teacher-clean .nav-primary,.teacher-clean nav button{transition:background-color .15s ease}
 @media(prefers-reduced-motion:reduce){.teacher-clean *{transition:none!important}}
 @media(max-width:650px){.teacher-clean .project-card{min-height:100px}.teacher-clean .metric strong{font-size:23px}}
+
+.snapshot-section{grid-column:1/-1;border:1px solid #dde4da;border-radius:9px;padding:12px;color:#526b60}.snapshot-section summary{font-size:13px;font-weight:600}.snapshot-section .records{margin-top:10px}
