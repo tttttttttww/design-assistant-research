@@ -11,6 +11,18 @@ function context(req,res){const id=normalizeParticipantId(req.params.id),sid=Str
 function validImage(p,id,sid){if(typeof p!=='string'||p.split('/').some(x=>!x||x==='.'||x==='..')||!/\.(png|jpg|jpeg|webp)$/i.test(p))return false;return p.startsWith('uploads/'+id+'/'+sid+'/')||p.startsWith('participants/'+id+'/sessions/'+sid+'/workshop-v1/files/')}
 const imageUrl=(id,sid,p)=>'/express/api/admin/evidence-studio/'+id+'/'+sid+'/image?key='+encodeURIComponent(p);
 router.get('/evidence-studio/catalog',wrap(async(req,res)=>res.json({sessions:SESSIONS.map(s=>({id:s.id,title:s.title,actual_lesson:s.actual_lesson??s.order,archived:!!s.archived}))})));
+// Read a small batch of the class gallery. Do not fetch chat logs or modify records.
+router.get('/evidence-studio/class-works/:sid',wrap(async(req,res)=>{
+const sid=String(req.params.sid||'').toUpperCase(),config=getSessionConfig(sid),start=Number(req.query.start||0);
+if(!config||config.archived||!Number.isInteger(start)||start<0||start>=30)return res.status(400).json({error:'课次或读取位置无效'});
+const ids=Array.from({length:30},(_,i)=>'S'+String(i+1).padStart(2,'0')).slice(start,start+3);
+const labels=Object.fromEntries((config.artifacts||[]).map(a=>[a.key,a.label]));
+const rows=await Promise.all(ids.map(async id=>{try{
+const versions=await research.getArtifactVersions(id,sid);
+return {id,status:'read',groups:Object.entries(versions||{}).map(([key,list])=>({key,label:labels[key]||({workshop_design:'作品图纸',workshop_work:'实物作品'}[key])||key,versions:list.map(v=>({version:v.original_order_unknown?null:v.version_no??null,unknown:!!v.original_order_unknown,note:v.change_note||'',at:v.uploaded_at||v.saved_at||'',image:validImage(v.file_path,id,sid)?imageUrl(id,sid,v.file_path):''}))}))};
+}catch{return {id,status:'read_error',groups:[]}}}));
+res.json({rows,next:start+ids.length<30?start+ids.length:null});
+}));
 router.get('/evidence-studio/:id/:sid',wrap(async(req,res)=>{const c=context(req,res);if(!c)return;const {id,sid,config}=c;
 const [record,messages,events,revisions,versions]=await Promise.all([research.getSessionRecord(id,sid),research.getMessages(id,sid),research.getEvents(id,sid),research.getRevisions(id,sid),research.getArtifactVersions(id,sid)]);
 const labels=Object.fromEntries((config.artifacts||[]).map(a=>[a.key,a.label])),fields=Object.fromEntries((config.fields||[]).map(f=>[f.key,f.label]));
