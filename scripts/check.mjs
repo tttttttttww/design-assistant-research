@@ -32,16 +32,24 @@ for(let n=6;n<=10;n++){
  assert.equal(INTERVENTION_ORIENTATION[s.id].supported.reflection_activity,false);
 }
 assert.equal(getSessionConfig('W10').questionnaire_after_submit,true,'Posttest belongs after actual lesson 10');
-assert.equal(getSessionConfig('W11').carry_from,'W10','Transfer must follow lesson 10');
+assert.equal(getSessionConfig('W11').carry_from,undefined,'New transfer project must not carry the drawing device task');
+assert.equal(getSessionConfig('W12').carry_from,'W11');
+assert.equal(SESSIONS.filter(s=>!s.archived&&!s.hidden_from_platform).length,12);
 for(const n of [11,12]){
  const s=getSessionConfig('W'+n);
  assert.equal(s.ai_mode,'free');
  assert.equal(s.phase,'transfer');
- assert.ok(s.title.includes('舞台'));
+ assert.ok(s.title.includes('辅助阅读装置'));
+ assert.equal(s.ai_use_required_once,false);
+ assert.equal(aiVariantFor({session:s,condition:'A'}),'free');
+ assert.equal(aiVariantFor({session:s,condition:'B'}),'free');
+ assert.ok(s.artifacts.some(a=>a.key==='reading'+n+'_prototype'));
+ assert.ok(s.fields.length>=3);
  assert.equal(INTERVENTION_ORIENTATION[s.id],undefined);
 }
 assert.equal(getSessionConfig('W13').ai_mode,'none');
-assert.ok(getSessionConfig('W13').title.includes('全校'));
+assert.equal(getSessionConfig('W13').hidden_from_platform,true);
+assert.equal(getSessionConfig('W13').archived,true);
 for(const n of [14,15])assert.equal(getSessionConfig('W'+n).archived,true,'Legacy sessions must remain archived');
 const storage=read('src/services/storageService.js');
 for(const marker of ['course-v11-enhanced','BLOB_STORE_NAME','EXPERIMENT_RUN_ID'])assert.ok(storage.includes(marker),'Storage invariant missing: '+marker);
@@ -56,4 +64,4 @@ assert.ok(task.includes('lessonWizardHtml(s,r)'),'Student page still uses old fu
 assert.ok(!task.includes('关联上一课作品')&&!task.includes('关联一条AI回复'),'Confusing record links must not appear in student UI');
 assert.ok(existsSync(new URL('../scripts/v12-3-upload-ui-test.mjs',import.meta.url)),'v12.3 one-picker regression test missing');
 assert.ok(existsSync(new URL('../scripts/v12-3-1-ui-test.mjs',import.meta.url)),'v12.3.1 UI regression test is missing');
-console.log('V12.4 CLASSROOM BUILD CHECK OK: W6–W13, stage AI counts, existing Blob namespace, documents present.');
+console.log('V12.4 CLASSROOM BUILD CHECK OK: W6–W12, archived W13, stage AI counts, existing Blob namespace, documents present.');

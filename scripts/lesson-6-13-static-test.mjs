@@ -19,7 +19,9 @@ for(let n=6;n<=10;n++){
  assert.equal(aiVariantFor({session:s,condition:'B'}),'supported');
  assert.equal(INTERVENTION_ORIENTATION[s.id].supported.reflection_activity,false);
 }
-assert.equal(getSessionConfig('W11').carry_from,'W10');
+assert.equal(getSessionConfig('W11').carry_from,undefined);
+assert.equal(getSessionConfig('W12').carry_from,'W11');
+assert.equal(getSessionConfig('W13').hidden_from_platform,true);
 assert.equal(getSessionConfig('W12').ai_mode,'free');
 assert.equal(getSessionConfig('W13').ai_mode,'none');
 const task=read('public/js/task.js'),rs=read('src/services/researchService.js');

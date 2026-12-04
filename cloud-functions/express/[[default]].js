@@ -22,7 +22,7 @@ app.use(express.json({ limit: '12mb' }));
 app.use(express.urlencoded({ extended: true, limit: '12mb' }));
 app.use(cookieParser());
 app.use(express.static(join(__dirname, '../../../public')));
-app.get('/health', (req, res) => { res.setHeader('Cache-Control','no-store, max-age=0'); res.json({ ok: true, version: 'course-v12.7.1-live-vote', release: '20261130l', runtime: 'edgeone-pages-express' }); });
+app.get('/health', (req, res) => { res.setHeader('Cache-Control','no-store, max-age=0'); res.json({ ok: true, version: 'course-v12.7.1-live-vote', release: '20261204r1', runtime: 'edgeone-pages-express' }); });
 app.use('/api', classroomLabRoutes);
 app.use('/api', workshopRoutes);
 app.use('/api', authRoutes);
