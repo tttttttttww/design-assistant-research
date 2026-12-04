@@ -18,7 +18,7 @@ show('studentVote',!!r.vote);if(r.vote){txt('voteQuestion',r.vote.question);$('v
 function tick(){if(!data)return;const r=data.room,sec=r.timerEnd?Math.max(0,Math.ceil((r.timerEnd-Date.now()-clockOffset)/1000)):null;txt(student?'timerStudent':'timerTeacher',sec===null?'':sec===0?'时间到':Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'))}
 function stale(e){failed=true;error(e);txt(student?'studentSync':'sync','同步失败，显示上次状态');if(student){document.querySelectorAll('[data-status],#voteOptions button').forEach(b=>b.disabled=true)}}
 async function refresh(){if(!id||busy||refreshing||(student&&!token))return;refreshing=true;try{if(student&&Date.now()-lastHeartbeat>15000){apply(await api(path('/student'),{action:'heartbeat'}));lastHeartbeat=Date.now()}else apply(await api(path(student?'/student':'/admin')))}catch(e){stale(e);if(student&&e.status===401){token=null;sessionStorage.removeItem('lab-token-'+id);show('join');show('learning',false)}}finally{refreshing=false}}
-async function execute(fn){if(busy||refreshing)return;busy=true;try{await fn()}catch(e){error(e)}finally{busy=false;if(data){student?renderStudent():renderTeacher();if(failed)stale(new Error('同步失败，请稍后重试'))}}}
+async function execute(fn){if(busy)return;if(refreshing){txt('error','正在同步，请再次点击操作。');return}busy=true;try{await fn()}catch(e){error(e)}finally{busy=false;if(data){student?renderStudent():renderTeacher();if(failed)stale(new Error('同步失败，请稍后重试'))}}}
 function command(b){if(!data||failed)return;execute(async()=>apply(await api(path('/control'),{...b,rev:data.room.rev})))}
 function actStudent(b){if(failed)return;execute(async()=>apply(await api(path('/student'),b)))}
 function link(){return location.origin+'/classroom-lab.html?mode=student&room='+encodeURIComponent(id)+'#'+code}
