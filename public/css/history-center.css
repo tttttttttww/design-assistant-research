@@ -10,3 +10,18 @@
 
 .record-title{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.record-title button{font-size:12px}.secondary-links{display:grid;gap:10px;margin-top:30px}.secondary-links button{background:transparent;color:#e3eee7;border-color:#6e9889;text-align:left;font-size:13px}.capture #backStudentList{display:none!important}
 aside nav a.nav-primary{display:block;padding:13px 15px;border-radius:9px;color:#e4eee5;text-decoration:none;font-size:15px}aside nav a.nav-primary:hover{background:#28665a;color:#fff}
+
+/* Readable records, not raw database fields. */
+.record-section .reading-records{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.readable-module{padding:16px!important;background:#fffefa!important;min-width:0}
+.readable-module>strong{display:block;font-size:16px;margin:4px 0 12px;color:#174f49}
+.read-field{display:grid;grid-template-columns:minmax(65px,95px) minmax(0,1fr);gap:10px;padding:9px 0;border-bottom:1px solid #edf0e8;align-items:start;font-size:14px}
+.read-label{color:#65776c;font-size:12px}.read-value{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}
+.answer-sheet{margin-top:12px;padding:10px 0;color:#174f49;font-size:13px}
+.answer-sheet summary{cursor:pointer;font-weight:600}
+.answer-list{margin-top:10px}.answer-item{padding:10px 0;border-bottom:1px solid #e5e9df;overflow-wrap:anywhere}
+.answer-item strong{display:block;font-size:13px;font-weight:600;color:#273c34;line-height:1.6}
+.answer-item p{margin:5px 0;color:#526b60;font-size:13px;line-height:1.6;white-space:pre-wrap}
+.saved-time{font-size:11px;margin:10px 0 0}
+.readable-module .record-meta>details{padding-left:9px}
+@media(max-width:850px){.record-section .reading-records{grid-template-columns:minmax(0,1fr)}}
