@@ -39,3 +39,14 @@ body.teacher-clean{color:var(--teacher-ink)}
 @media(max-width:650px){.teacher-clean .project-card{min-height:100px}.teacher-clean .metric strong{font-size:23px}}
 
 .snapshot-section{grid-column:1/-1;border:1px solid #dde4da;border-radius:9px;padding:12px;color:#526b60}.snapshot-section summary{font-size:13px;font-weight:600}.snapshot-section .records{margin-top:10px}
+
+/* Keep the conversation full width by default; research events remain one click away. */
+.teacher-clean .live-detail-body.activity-closed{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+.teacher-clean .live-detail-body.activity-closed>.live-chat-messages{border-right:0;border-bottom:0}
+.teacher-clean .live-activity-panel[hidden]{display:none!important}
+.teacher-clean .live-detail-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.teacher-clean .live-list-toolbar{align-items:center;justify-content:space-between;gap:8px}
+.teacher-clean .live-list-toolbar strong{font-size:14px;white-space:nowrap}
+.teacher-clean .live-list-toolbar .small{font-size:12px;white-space:nowrap}
+.teacher-clean .live-chat-messages .live-bubble{max-width:min(85%,800px)}
+@media(max-width:760px){.teacher-clean .live-detail-body.activity-closed{grid-template-rows:minmax(320px,1fr)}.teacher-clean .live-chat-messages .live-bubble{max-width:94%}}

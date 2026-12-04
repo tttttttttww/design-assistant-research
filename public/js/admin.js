@@ -21,7 +21,7 @@ const uploadApi = async (path, formData) => {
 
 let rows = [], settings = null, sessions = [], selectedParticipantId = '';
 let liveSelectedParticipantId = '';
-let liveViewSid='',liveViewRows=null,liveCheckSeq=0,liveDetailSeq=0;
+let liveViewSid='',liveViewRows=null,liveCheckSeq=0,liveDetailSeq=0,liveActivityExpanded=false;
 const viewedSid=()=>liveViewSid||settings?.active_session_id||'';
 const visibleLiveRows=()=>liveViewRows||rows;
 let liveAutoRefresh = true;
@@ -107,10 +107,10 @@ async function loadSettings() {
   settings = await api('/settings');
   if(!Array.isArray(settings.sessions)||!settings.active_session_id)throw new Error('后台未返回有效课次设置。请确认当前 Pages 部署包含云函数及完整配置，不能把空数据当作正常设置。');
   sessions = settings.sessions;
-  const selector=document.getElementById('liveSessionSelect');if(selector){const prev=liveViewSid;const available=sessions.filter(s=>!s.hidden_from_platform&&s.id!=='W13').sort((a,b)=>(a.actual_lesson||a.order)-(b.actual_lesson||b.order));const active=available.find(s=>s.id===settings.active_session_id);selector.innerHTML='<option value="">当前课堂'+(active?' · 第'+(active.actual_lesson||active.order)+'节':'')+'</option>'+available.map(s=>`<option value="${esc(s.id)}">${esc(s.archived?'旧课次 '+s.id:'第'+(s.actual_lesson||s.order)+'节')} · ${esc(s.title)}</option>`).join('');selector.value=available.some(s=>s.id===prev)?prev:'';liveViewSid=selector.value;}
+  const selector=document.getElementById('liveSessionSelect');if(selector){const prev=liveViewSid;const available=sessions.filter(s=>TeacherLessonNames.normal(s)).sort((a,b)=>TeacherLessonNames.number(a)-TeacherLessonNames.number(b));const active=sessions.find(s=>s.id===settings.active_session_id);selector.innerHTML='<option value="">当前课堂'+(active&&TeacherLessonNames.number(active)!=null?' · 第'+TeacherLessonNames.number(active)+'节':'')+'</option>'+available.map(s=>`<option value="${esc(s.id)}">${esc(TeacherLessonNames.label(s))}</option>`).join('');selector.value=available.some(s=>s.id===prev)?prev:'';liveViewSid=selector.value;}
   const f = document.getElementById('settingsForm');
   const activeOptions=sessions.filter(s=>!s.hidden_from_platform&&(!s.archived||s.id===settings.active_session_id)).sort((a,b)=>(a.actual_lesson||a.order)-(b.actual_lesson||b.order));
-  f.active_session_id.innerHTML = activeOptions.map(s => `<option value="${s.id}">${s.actual_lesson?'第'+s.actual_lesson+'节':'历史课次'} · ${esc(s.title)}（${s.id}）</option>`).join('');
+  f.active_session_id.innerHTML = activeOptions.map(s => `<option value="${s.id}">${esc(TeacherLessonNames.label(s))}</option>`).join('');
   f.active_session_id.value = settings.active_session_id;
   f.session_open.checked = Boolean(settings.session_open);
   f.questionnaire_enabled.checked = Boolean(settings.questionnaire_enabled);
@@ -142,7 +142,7 @@ document.getElementById('settingsForm').onsubmit = async e => {
 
 function renderSessionCards() {
   const visible=sessions.filter(s=>!s.archived).sort((a,b)=>(a.actual_lesson||a.order)-(b.actual_lesson||b.order));
-  document.getElementById('sessionCards').innerHTML = visible.map(s => `<div class="session-card ${s.id === settings.active_session_id ? 'current' : ''}"><div class="row between"><strong>${s.actual_lesson?'第'+s.actual_lesson+'节':'历史课次'} · ${s.date}</strong><span class="badge">${s.ai_mode === 'condition' ? '按组AI' : s.ai_mode === 'free' ? '自由AI' : '无AI'}</span></div><h3>${esc(s.title)}</h3><p>${esc(s.subtitle)}</p><p class="small">${esc(s.brief.slice(0,1).join(' '))}</p><details><summary>查看完整教学任务</summary><p>${esc(s.brief.join(' '))}</p></details>${s.candidate ? '<div class="notice"><strong>教师说明：</strong>候选任务，正式实施前仍可替换。</div>' : ''}<button class="btn ghost set-current" data-id="${s.id}">设为当前课次</button></div>`).join('');
+  document.getElementById('sessionCards').innerHTML = visible.map(s => `<div class="session-card ${s.id === settings.active_session_id ? 'current' : ''}"><div class="row between"><strong>${s.actual_lesson?'第'+s.actual_lesson+'节':'历史课次'} · ${s.date}</strong><span class="badge">${s.ai_mode === 'condition' ? '按组AI' : s.ai_mode === 'free' ? '自由AI' : '无AI'}</span></div><h3>${esc(TeacherLessonNames.title(s))}</h3><p>${esc(s.subtitle)}</p><p class="small">${esc(s.brief.slice(0,1).join(' '))}</p><details><summary>查看完整教学任务</summary><p>${esc(s.brief.join(' '))}</p></details>${s.candidate ? '<div class="notice"><strong>教师说明：</strong>候选任务，正式实施前仍可替换。</div>' : ''}<button class="btn ghost set-current" data-id="${s.id}">设为当前课次</button></div>`).join('');
   document.querySelectorAll('.set-current').forEach(b=>b.onclick=async()=>{
     const requested=b.dataset.id;
     try{
@@ -308,7 +308,7 @@ async function loadParticipants() {
   else showAdminWarning('');
   renderGroupAdjuster();
   const formal = rows.filter(x => !x.is_test && !x.read_error), sid = settings?.active_session_id || '';
-  document.getElementById('currentTitle').textContent = `${sid} 课堂数据总览`;
+  document.getElementById('currentTitle').textContent = `${TeacherLessonNames.number(sid)!=null?'第'+TeacherLessonNames.number(sid)+'节':sid} · 课堂数据总览`;
   const stats = [
     ['正式编号', rows.filter(x=>!x.is_test).length],
     ['状态读取失败', failedCount],
@@ -374,7 +374,7 @@ function renderLiveParticipantList(){
   });
   const formalCount=ordered.filter(x=>!x.is_test).length;
   const testCount=ordered.filter(x=>x.is_test).length;
-  const toolbar=`<div class="live-list-toolbar"><strong>${formalCount}名正式学生${testCount?` + ${testCount}个测试号`:''}</strong><span class="small">上下滚动查看全部账号</span></div>`;
+  const toolbar=`<div class="live-list-toolbar"><strong>${formalCount}名学生</strong>${testCount?`<span class="small">${testCount}个测试号</span>`:''}</div>`;
   box.innerHTML=toolbar+(ordered.map(x=>{
     const [label,cls]=liveStatusMeta(x.live_status);
     const gradeText=x.is_test?'测试账号':`${esc(x.grade||'—')}年级`;
@@ -429,7 +429,7 @@ function liveActivityRows(){
 }
 function liveActivityHtml(){
   const list=liveActivityRows();
-  return `<div class="live-activity-head"><div><strong>实时行为轨迹</strong><div class="small">只显示可观察事件；未发送草稿正文不保存</div></div></div><div class="live-activity-list">${list.length?list.map(x=>`<div class="live-activity-item ${x.kind}"><div class="live-activity-time">${esc(refreshClockText(x.at)||'—')}</div><div><strong>${esc(x.title)}</strong>${x.detail?`<div class="small">${esc(x.detail)}</div>`:''}</div></div>`).join(''):'<div class="live-empty compact">暂无行为事件。</div>'}</div>`;
+  return `<div class="live-activity-head"><div><strong>行为轨迹</strong><div class="small">仅记录可观察事件</div></div></div><div class="live-activity-list">${list.length?list.map(x=>`<div class="live-activity-item ${x.kind}"><div class="live-activity-time">${esc(refreshClockText(x.at)||'—')}</div><div><strong>${esc(x.title)}</strong>${x.detail?`<div class="small">${esc(x.detail)}</div>`:''}</div></div>`).join(''):'<div class="live-empty compact">暂无行为事件。</div>'}</div>`;
 }
 
 async function selectLiveParticipant(id, forceScroll=true){
@@ -455,8 +455,9 @@ function renderLiveParticipantPane(id,d,forceScroll=false){
   const x=d.summary||{};
   const [label,cls]=liveStatusMeta(x.live_status);
   const msgs=liveDetailCache.messages||[];
-  pane.innerHTML=`<div class="live-chat-head"><div><div class="row"><strong>${esc(id)}</strong><span class="live-status ${cls}">${label}</span></div><div class="small">${esc(d.session_id||'')} · 学生消息 ${x.read_error?'读取失败':x.user_turn_count??'—'} · AI回复 ${x.read_error?'读取失败':x.assistant_turn_count??'—'}${x.task_field_label?` · 当前/最近：${esc(x.task_field_label)}`:''}</div></div><button class="btn ghost mini open-full-detail" data-id="${esc(id)}" type="button">完整记录</button></div><div class="live-detail-body"><div class="live-chat-messages">${msgs.length?msgs.map(m=>liveMessageHtml(id,d.session_id,m)).join(''):'<div class="live-empty">当前课次还没有AI对话。</div>'}${x.processing?'<div class="live-thinking"><span class="spinner-inline"></span>AI正在处理学生刚刚发送的问题…</div>':''}</div><aside class="live-activity-panel">${liveActivityHtml()}</aside></div>`;
+  pane.innerHTML=`<div class="live-chat-head"><div><div class="row"><strong>${esc(id)}</strong><span class="live-status ${cls}">${label}</span></div><div class="small">${esc(TeacherLessonNames.number(d.session_id)!=null?'第'+TeacherLessonNames.number(d.session_id)+'节':d.session_id||'')} · 学生消息 ${x.read_error?'读取失败':x.user_turn_count??'—'} · AI回复 ${x.read_error?'读取失败':x.assistant_turn_count??'—'}${x.task_field_label?` · 当前/最近：${esc(x.task_field_label)}`:''}</div></div><div class="live-detail-actions"><button class="btn ghost mini toggle-live-activity" type="button" aria-expanded="${liveActivityExpanded}" aria-controls="liveActivityPanel">${liveActivityExpanded?'收起行为轨迹':'行为轨迹'}</button><button class="btn ghost mini open-full-detail" data-id="${esc(id)}" type="button">完整记录</button></div></div><div class="live-detail-body ${liveActivityExpanded?'activity-open':'activity-closed'}"><div class="live-chat-messages">${msgs.length?msgs.map(m=>liveMessageHtml(id,d.session_id,m)).join(''):'<div class="live-empty">当前课次还没有AI对话。</div>'}${x.processing?'<div class="live-thinking"><span class="spinner-inline"></span>AI正在处理学生刚刚发送的问题…</div>':''}</div><aside class="live-activity-panel" id="liveActivityPanel" ${liveActivityExpanded?'':'hidden'}>${liveActivityHtml()}</aside></div>`;
   pane.querySelector('.open-full-detail')?.addEventListener('click',()=>detail(id,true));
+  pane.querySelector('.toggle-live-activity')?.addEventListener('click',e=>{liveActivityExpanded=!liveActivityExpanded;const body=pane.querySelector('.live-detail-body'),panel=pane.querySelector('#liveActivityPanel');body.classList.toggle('activity-open',liveActivityExpanded);body.classList.toggle('activity-closed',!liveActivityExpanded);panel.hidden=!liveActivityExpanded;e.currentTarget.setAttribute('aria-expanded',String(liveActivityExpanded));e.currentTarget.textContent=liveActivityExpanded?'收起行为轨迹':'行为轨迹';});
   const sc=pane.querySelector('.live-chat-messages'); if(sc&&(forceScroll||nearBottom)) sc.scrollTop=sc.scrollHeight;
   const ac=pane.querySelector('.live-activity-list'); if(ac&&activityNearBottom) ac.scrollTop=ac.scrollHeight;
 }
@@ -638,7 +639,7 @@ async function detail(id, scroll = false) {
       const chatImages = (x.chat_messages || []).filter(m => m.message_has_image).length;
       const hasData = sessionHasData(x);
       const shouldOpen = hasData || s.id === settings?.active_session_id;
-      return `<details class="answer-block session-detail ${hasData ? 'has-data' : 'no-data'}" ${shouldOpen ? 'open' : ''}><summary><strong>${s.id} ${esc(s.title)}</strong> ${hasData ? '<span class="badge">有记录</span>' : '<span class="small">暂无记录</span>'} ${r.submitted_at ? '<span class="badge">已提交</span>' : ''}</summary><p class="small">AI变体：${esc(r.ai_variant || x.chat_session?.ai_variant || '—')} ｜首次打开：${fmtSeconds(r.first_ai_open_latency_seconds)} ｜首次发消息：${fmtSeconds(r.first_user_message_latency_seconds)} ｜打开次数：${r.ai_open_count || 0} ｜聊天图片：${chatImages} ｜文本版本：${(x.revisions||[]).length}</p><h4>任务文字记录</h4>${textEntries.length ? textEntries.map(([k, v]) => `<div class="record-field"><strong>${esc(fieldLabels[k] || k)}</strong><div class="record-text">${esc(v)}</div></div>`).join('') : '<p class="small empty-record">暂无任务文字记录</p>'}<h4>任务作品 / 证据图片</h4>${arts.length ? `<div class="photo-grid">${arts.map(([k, p]) => taskImage(id, s.id, k, p, artifactLabels[k] || k)).join('')}</div>` : '<p class="small empty-record">暂无任务作品图片</p>'}<h4>AI聊天</h4>${messages(id, s.id, x.chat_messages)}${revisions(x.revisions||[])}${events(x.events)}<div class="row" style="margin-top:12px"><button class="btn danger ghost mini reset-session-detail" data-id="${id}" data-sid="${s.id}" type="button">重置这一课次</button></div></details>`;
+      return `<details class="answer-block session-detail ${hasData ? 'has-data' : 'no-data'}" ${shouldOpen ? 'open' : ''}><summary><strong>${esc(TeacherLessonNames.label(s))}</strong> ${hasData ? '<span class="badge">有记录</span>' : '<span class="small">暂无记录</span>'} ${r.submitted_at ? '<span class="badge">已提交</span>' : ''}</summary><p class="small">AI变体：${esc(r.ai_variant || x.chat_session?.ai_variant || '—')} ｜首次打开：${fmtSeconds(r.first_ai_open_latency_seconds)} ｜首次发消息：${fmtSeconds(r.first_user_message_latency_seconds)} ｜打开次数：${r.ai_open_count || 0} ｜聊天图片：${chatImages} ｜文本版本：${(x.revisions||[]).length}</p><h4>任务文字记录</h4>${textEntries.length ? textEntries.map(([k, v]) => `<div class="record-field"><strong>${esc(fieldLabels[k] || k)}</strong><div class="record-text">${esc(v)}</div></div>`).join('') : '<p class="small empty-record">暂无任务文字记录</p>'}<h4>任务作品 / 证据图片</h4>${arts.length ? `<div class="photo-grid">${arts.map(([k, p]) => taskImage(id, s.id, k, p, artifactLabels[k] || k)).join('')}</div>` : '<p class="small empty-record">暂无任务作品图片</p>'}<h4>AI聊天</h4>${messages(id, s.id, x.chat_messages)}${revisions(x.revisions||[])}${events(x.events)}<div class="row" style="margin-top:12px"><button class="btn danger ghost mini reset-session-detail" data-id="${id}" data-sid="${s.id}" type="button">重置这一课次</button></div></details>`;
     }).join('');
 
     detailBox.innerHTML = `<div class="row between detail-heading"><div><span class="eyebrow">学生完整数据</span><h2>${id}${d.participant.is_test ? ' · 教师测试号' : ''}</h2><p class="small">已读取该编号13周的任务文字、作品图片、问卷、AI完整对话、聊天图片、任务文本版本历史和时间戳。有数据的课次会自动展开。</p></div><button class="btn ghost mini" id="refreshDetail" type="button">刷新此学生记录</button></div>
