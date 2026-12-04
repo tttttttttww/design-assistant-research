@@ -1,5 +1,5 @@
 import express from 'express';
-import {installDesignReview} from './designReview.js';
+import {installDesignReview,reviewProgress} from './designReview.js';
 import { researchService } from '../services/researchService.js';
 import { isAllowedParticipant, normalizeParticipantId, isTestParticipant } from '../utils/validators.js';
 import { getSessionConfig } from '../config/researchConfig.js';
@@ -74,6 +74,7 @@ router.post('/session/step-submit', async (req, res) => {
     const settings = await cohortGuard(req, id, res); if (!settings) return;
     if (!settings.session_open || settings.active_session_id !== sid) return res.status(409).json({ error: '当前不是这个课次。' });
     await researchService.assertTaskAccess(id, sid);
+    if(sid==='W10'&&!(await reviewProgress(id)).complete)return res.status(409).json({error:'请先完成历史AI帮助回顾。'});
     const result = await researchService.submitTaskStep(id, sid, String(req.body?.stepKey || ''), req.body?.textFields || {}, req.body?.saveContext || {});
     res.json(result);
   } catch (e) { res.status(e.status || 500).json({ error: e.message || '提交任务环节失败' }); }

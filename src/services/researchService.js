@@ -1020,7 +1020,7 @@ class ResearchService {
       }
     }
     // 当堂求助回顾与普通进度记录分开：不要求学生回忆上周对话。
-    if(stepIndex===flow.steps.length-1 && config.fields.some(f=>f.key==='lesson_review_use')){
+    if(sid!=='W10' && stepIndex===flow.steps.length-1 && config.fields.some(f=>f.key==='lesson_review_use')){
       const person=await this.getParticipant(id);
       const variant=await this.effectiveVariantFor(id,sid,person);
       if(variant==='supported'){
@@ -1121,7 +1121,7 @@ class ResearchService {
     if (stepIndex === flow.steps.length - 1) {
       // Course-level finalization: same-day reflections use only messages saved for this student and lesson.
       const currentLesson=Number(config.actual_lesson||0);
-      if(currentLesson>=6 && currentLesson<=10){
+      if(currentLesson>=6 && currentLesson<10){
         const participant=await this.getParticipant(id);
         const isSupported=(await this.effectiveVariantFor(id,sid,participant))==='supported';
         if(isSupported){

@@ -2187,6 +2187,19 @@ if(EXHIBIT_LESSON8){
   EXHIBIT_LESSON8.prompt_context='第8节按真实进度上传图纸及作品版本，完成后填写五步简介并发布供互评；互评后单独记录AI建议处理；允许未完成学生先保存；A/B不同求助支持保持原有协议，三轮完成门槛只适用于最终提交。';
 }
 
+// W10 final intervention lesson: common history review, then authentic work closure.
+const reviewLesson10=SESSIONS.find(s=>s.id==='W10');
+reviewLesson10.title='辅助绘画装置：设计回顾与成果确认';
+reviewLesson10.subtitle='回顾真实AI帮助，整理最终作品';
+reviewLesson10.student_label='第10节 · 设计回顾与成果确认';
+reviewLesson10.ai_use_required_once=false;
+reviewLesson10.ai_instruction='按实际需要使用AI，不要求对话次数。';
+reviewLesson10.brief=['先完成历史AI回复回顾，再检查与整理辅助绘画装置成果。','真实记录测试、修改及仍未验证的内容。'];
+reviewLesson10.requirements=['完成历史对话回顾；没有可配对记录时如实填写原因。','根据实际进度整理作品与设计证据，不必重复上传照片。','按需使用AI，不设最低对话次数。'];
+for(const step of reviewLesson10.task_flow.steps){step.min_ai_exchanges=0;delete step.min_ai_exchanges_total;}
+delete reviewLesson10.task_flow.min_ai_exchanges_total;
+reviewLesson10.task_flow.steps[0].label='成果检查';
+reviewLesson10.task_flow.steps[1].label='作品收尾与确认';
 // W11–12: new near-transfer task, not the school presentation. Keep storage IDs.
 const READING_CONSTRAINTS=['支撑书本并保持打开','装置稳定，不妨碍阅读和基本翻页','便于记录笔记，合理利用桌面空间','仅使用教师提供的有限材料'];
 const READING_TASK='为手部活动不便、难以长时间扶书的学生设计桌面辅助阅读装置';

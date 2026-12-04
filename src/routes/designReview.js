@@ -5,7 +5,7 @@ import {isAllowedParticipant,normalizeParticipantId} from '../utils/validators.j
 import {requireAdmin} from '../middleware/auth.js';
 import {validAnswers,emptyReasons} from '../../public/js/design-review-model.js';
 
-const sessions=['W3','W4','W6','W7','W8','W9'];
+const sessions=['W3','W4','W5','W6','W7','W8','W9'];
 const ids=Array.from({length:30},(_,i)=>'S'+String(i+1).padStart(2,'0'));
 const root=id=>'participants/'+id+'/sessions/W10/design-review-v1';
 const read=async key=>{const v=await storage.getObject(key);return v==null?null:JSON.parse(v);};
@@ -24,27 +24,49 @@ async function student(req,writing=false){
 }
 const textOf=m=>String(m?.content||'').trim();
 const filler=/^(你好[呀啊]?|您好|嗨|哈[哈]+|谢谢[你啦]?|好的?|嗯+|哦+|ok|okay|再见|收到|知道了|在吗)[！!。？?，,\s]*$/i;
+async function readRows(prefix){
+ const objects=(await storage.listObjects(prefix)).filter(x=>x.key.endsWith('.json')).sort((a,b)=>a.key.localeCompare(b.key)),out=[];
+ for(let i=0;i<objects.length;i+=8){const batch=await Promise.all(objects.slice(i,i+8).map(x=>read(x.key)));if(batch.some(x=>!x))throw Error('记录对象不可读');out.push(...batch)}return out;
+}
+const img=m=>Boolean(m.image_url||m.image_path||(Array.isArray(m.attachments)&&m.attachments.length));
+function pairs(messages,sid,source){
+ const items=[];let pending=null;
+ for(const m of messages){if(m.role==='user'){pending=m;continue}if(m.role!=='assistant'||!pending)continue;
+ const u=pending;pending=null;if(u.interaction_id&&m.interaction_id&&u.interaction_id!==m.interaction_id)continue;
+ const prompt=textOf(u),reply=textOf(m);if(!reply||(!prompt&&!img(u))||filler.test(prompt)||filler.test(reply)||!u.message_id||!m.message_id||m.request_failed)continue;
+ const record_id=createHash('sha256').update(sid+'|'+u.message_id+'|'+m.message_id).digest('hex').slice(0,32);
+ items.push({record_id,source_session_id:sid,user_message_id:u.message_id,assistant_message_id:m.message_id,prompt:prompt||'（图片提问）',reply,created_at:m.created_at||'',source});
+ }return items;
+}
+function importedPairs(rows,sid){
+ // Only explicit paired fields or stable interaction identifiers are accepted.
+ const chat=rows.filter(x=>x.type==='chat'),out=[],groups=new Map();
+ const val=(r,keys)=>{for(const k of keys)if(r[k]!=null&&String(r[k]).trim())return String(r[k]).trim();return ''};
+ for(const x of chat){const r=x.record||{},prompt=val(r,['prompt','user_prompt','学生提问','提问内容']),reply=val(r,['reply','assistant_reply','AI回复','AI回答']);
+ const rid=String(x.sha||'')+'|'+String(x.key||'');if(prompt&&reply){const u={role:'user',content:prompt,message_id:'import:'+rid+':user'},a={role:'assistant',content:reply,message_id:'import:'+rid+':assistant',created_at:val(r,['created_at','时间'])};out.push(...pairs([u,a],sid,'historical_import'));continue}
+ const key=val(r,['interaction_id','问答编号','交互编号']),role=val(r,['role','角色','发言者']).toLowerCase(),content=val(r,['content','message_text','消息内容','对话内容']);if(!key||!content)continue;
+ const normalized=['user','student','学生','用户'].includes(role)?'user':['assistant','ai','助手'].includes(role)?'assistant':'';
+ if(!normalized)continue;const g=groups.get(key)||[];g.push({role:normalized,content,message_id:val(r,['message_id','消息编号'])||'import:'+rid,interaction_id:key,created_at:val(r,['created_at','时间'])});groups.set(key,g);
+ }for(const g of groups.values())if(g.length===2&&g.filter(m=>m.role==='user').length===1&&g.filter(m=>m.role==='assistant').length===1)out.push(...pairs(g.sort((a,b)=>a.role==='user'?-1:1),sid,'historical_import'));
+ return {items:out,rows:chat.length};
+}
 async function bank(id){
- const key=root(id)+'/bank.json',saved=await read(key);if(saved)return saved;
- const items=[],coverage=[];
- for(const sid of sessions){
-  const messages=await research.getMessages(id,sid);
-  let pending=null,paired=0;
-  for(const m of messages){
-   if(m.role==='user'){pending=m;continue;}
-   if(m.role!=='assistant'||!pending)continue;
-   const u=pending;pending=null;
-   const prompt=textOf(u),reply=textOf(m);
-   if(!reply||(!prompt&&!u.image_url&&!u.image_path)||filler.test(prompt)||filler.test(reply))continue;
-   if(!m.message_id||!u.message_id)continue;
-   const record_id=createHash('sha256').update(sid+'|'+u.message_id+'|'+m.message_id).digest('hex').slice(0,32);
-   if(items.some(x=>x.record_id===record_id))continue;
-   items.push({record_id,source_session_id:sid,user_message_id:u.message_id,assistant_message_id:m.message_id,prompt:prompt||'（图片提问）',reply,created_at:m.created_at||'',source:'platform'});paired++;
-  }
-  coverage.push({source_session_id:sid,message_count:messages.length,candidate_pairs:paired});
+ const key=root(id)+'/bank-v2.json',frozen=await read(key);if(frozen)return frozen;
+ const previous=await read(root(id)+'/bank.json'),items=[...(previous?.items||[])],coverage=[];
+ const merge=incoming=>{for(const x of incoming){if(items.some(y=>y.record_id===x.record_id))continue;
+ // External/snapshot copies identical in content to a known pair are not counted twice.
+ if(x.source!=='platform'&&items.some(y=>y.source_session_id===x.source_session_id&&y.prompt===x.prompt&&y.reply===x.reply))continue;
+ items.push(x)}};
+ for(const sid of sessions){const status={source_session_id:sid,message_count:null,candidate_pairs:0,import_rows:0,errors:[]};
+ try{const messages=await readRows('participants/'+id+'/sessions/'+sid+'/chat/messages/');status.message_count=messages.length;const p=pairs(messages,sid,'platform');merge(p);status.candidate_pairs=p.length}catch{status.errors.push('线上记录')}
+ if(sid==='W3')try{const meta=await research.protectedPreW4SnapshotInfo();if(meta){if(!/^protected-snapshots\/pre-w4-[0-9TZ-]+$/.test(String(meta.prefix||'')))throw Error('invalid snapshot');const messages=await readRows(meta.prefix+'/raw/participants/'+id+'/sessions/'+sid+'/chat/messages/');merge(pairs(messages,sid,'snapshot'));status.snapshot_messages=messages.length}}catch{status.errors.push('历史快照')}
+ if(ids.includes(id))try{const imported=importedPairs(await readRows('historical-archive-v1/index/'+sid+'/'+id+'/'),sid);merge(imported.items);status.import_rows=imported.rows;status.import_pairs=imported.items.length}catch{status.errors.push('补充资料')}
+ coverage.push(status);
  }
- // Snapshot holds only this student's server-side data; no student records in repository.
- return write(key,{items,coverage,created_at:new Date().toISOString(),source_note:'平台可配对历史回复；不包含未导入的Coze外部记录；W4为原始课次字段'});
+ const result={items,coverage,created_at:new Date().toISOString(),source_note:'真实可配对历史记录；未匹配的导入行与读取异常保留在覆盖说明，不猜测对话。旧题库不覆盖。'};
+ // Freeze only after all reads succeed; a transient storage error must not permanently freeze an empty bank.
+ if(coverage.some(x=>x.errors.length))throw fail('部分历史记录暂时无法读取，请重试或联系老师。',503);
+ return write(key,result);
 }
 async function records(id){
  const prefix=root(id)+'/answers/';
@@ -53,8 +75,25 @@ async function records(id){
  return out.sort((a,b)=>String(a.saved_at).localeCompare(String(b.saved_at))||String(a.operation_id).localeCompare(String(b.operation_id)));
 }
 const latest=rows=>Object.fromEntries(rows.map(x=>[x.record_id,x]));
+const rewriteAllowed=async id=>await research.effectiveVariantFor(id,'W10')==='supported';
+const rewrites=async id=>latest((await readRows(root(id)+'/rewrites/')).sort((a,b)=>String(a.saved_at).localeCompare(String(b.saved_at))));
+function completeReview(b,answers){return b.items.length?b.items.every(x=>Boolean(answers[x.record_id])):Boolean(answers.no_history)}
+export async function reviewProgress(id){
+ const b=await bank(id),answers=latest(await records(id)),allow=await rewriteAllowed(id),revisions=allow?await rewrites(id):{};
+ const survey_complete=completeReview(b,answers),rewrite_complete=!allow||!b.items.length||b.items.some(x=>Boolean(revisions[x.record_id]));
+ return {survey_complete,rewrite_complete,complete:survey_complete&&rewrite_complete,total:b.items.length,answered:b.items.filter(x=>answers[x.record_id]).length,rewrite_allowed:allow,coverage:b.coverage};
+}
 export function installDesignReview(router){
- router.get('/design-review',handle(async req=>{const id=await student(req);const b=await bank(id);return {...b,answers:latest(await records(id))};}));
+ router.get('/design-review',handle(async req=>{const id=await student(req);const b=await bank(id);const allow=await rewriteAllowed(id);return {...b,answers:latest(await records(id)),rewrite_allowed:allow,rewrites:allow?await rewrites(id):{}};}));
+ router.get('/design-review/status',handle(async req=>reviewProgress(await student(req))));
+ router.post('/design-review/rewrite',handle(async req=>{
+ const id=await student(req,true);if(!await rewriteAllowed(id))throw fail('本活动未开放',403);
+ const b=await bank(id);if(!completeReview(b,latest(await records(id))))throw fail('请先完成共同回顾',409);
+ const item=b.items.find(x=>x.record_id===req.body?.record_id),decision=String(req.body?.decision||''),revision=String(req.body?.revision||'').trim(),reason=String(req.body?.reason||'').trim(),op=String(req.body?.operation_id||'');
+ if(!item||!['keep','revise'].includes(decision)||decision==='revise'&&(!revision||revision===item.prompt||revision.length>2000)||!reason||reason.length>500||!/^[a-f0-9-]{36}$/i.test(op))throw fail('请完成提问回顾及理由；重新表达时需要实际修改提问。');
+ const key=root(id)+'/rewrites/'+op+'.json',old=await read(key);if(old){if(old.record_id!==item.record_id||old.decision!==decision||old.revision!==(decision==='revise'?revision:'')||old.reason!==reason)throw fail('保存编号冲突',409);return old}
+ return write(key,{participant_id:id,session_id:'W10',record_id:item.record_id,source_session_id:item.source_session_id,original_prompt:item.prompt,decision,revision:decision==='revise'?revision:'',reason,operation_id:op,saved_at:new Date().toISOString(),source:'student_prompt_revision',is_test:!ids.includes(id)});
+ }));
  router.post('/design-review',handle(async req=>{
   const id=await student(req,true),b=await bank(id),record_id=String(req.body?.record_id||''),answers=req.body?.answers;
   const item=b.items.find(x=>x.record_id===record_id),empty=record_id==='no_history'&&!b.items.length;
@@ -69,6 +108,6 @@ export function installDesignReview(router){
  router.get('/design-review-admin/export',requireAdmin,handle(async req=>{
   const id=normalizeParticipantId(req.query?.participant_id);
   if(!ids.includes(id))throw fail('请指定正式学生编号（S01—S30）');
-  return {participant_id:id,bank:await read(root(id)+'/bank.json'),records:await records(id)};
+  return {participant_id:id,bank:await read(root(id)+'/bank-v2.json')||await read(root(id)+'/bank.json'),records:await records(id),rewrites:await rewrites(id)};
  }));
 }

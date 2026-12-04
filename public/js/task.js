@@ -1269,13 +1269,18 @@ function render(){
   if(isW8Flow)wizardInit(s);
   document.getElementById('app').innerHTML=`
     <div class="course-header ${isW8Flow?'hidden':''}"><span class="eyebrow">${esc(s.student_label||s.title)}</span><div class="row between"><div><h1>${esc(s.title)}</h1><p>${esc(s.subtitle)}</p></div>${state.session_locked?'<span class="badge big">教师已结束本阶段</span>':r.submitted_at?'<span class="badge big">已标记完成</span>':''}</div></div>
-    <div class="course-grid ${s.id==='W8'?'student-simple-grid':''}"><div class="course-main">${isW8Flow?'':taskCard(s)}${isW8Flow?'':carryCard(state.carry_from)}
+    <div class="course-grid ${s.id==='W8'?'student-simple-grid':''}"><div class="course-main">${s.id==='W10'?`<section class="card" id="historyReviewCard"><h2>历史AI帮助回顾</h2><p id="historyReviewProgress" class="small">正在读取回顾进度…</p><a class="btn orange" href="/design-review.html">进入回顾任务</a></section>`:''}${isW8Flow?'':taskCard(s)}${isW8Flow?'':carryCard(state.carry_from)}
       ${isW8Flow?`<form id="taskForm" class="form">${s.id==='W8'?weeklyTaskFlowHtml(s,r):lessonWizardHtml(s,r)}</form>`:`<section class="card"><span class="eyebrow">我的任务记录</span><h2>边做边记录，内容会及时自动保存</h2><p class="small">今天没做完就点“保存进度并退出”，下次老师继续开放本任务时，用同一编号和姓名进入即可接着做。完成按钮只是标记你认为本阶段已完成；在老师统一结束并锁定前，即使误点，也可以回来继续修改。</p>${state.session_locked?'<div class="notice"><strong>本阶段已由老师结束并锁定。</strong>现在可以查看已有记录，但不能继续修改。</div>':r.submitted_at?'<div class="notice"><strong>你已将本阶段标记为完成。</strong>如需继续修改，请点击“继续修改”。</div>':''}<form id="taskForm" class="form">${taskFieldsHtml(s)}${bonusTaskHtml(s)}<div class="artifact-list">${s.artifacts.map(a=>artifactHtml(a,r.artifacts?.[a.key])).join('')}</div><div id="saveStatus" class="small"></div><div class="row">${r.submitted_at&&!state.session_locked?'<button type="button" class="btn secondary" id="reopenSession">继续修改</button>':`<button type="button" class="btn secondary" id="saveAndExit" ${state.session_locked?'disabled':''}>保存进度并退出</button><button type="submit" class="btn orange" ${(r.submitted_at||state.session_locked)?'disabled':''}>${state.session_locked?'教师已结束本阶段':'完成本阶段'}</button>`}</div></form></section>`}
     </div><aside class="course-side">${chatPanel()}</aside></div>`;
   wire();
+  if(s.id==='W10')refreshHistoryReviewProgress();
   window.CourseWorkspace?.mount(s);
 }
 
+async function refreshHistoryReviewProgress(){
+ const box=document.getElementById('historyReviewProgress');if(!box)return;
+ try{const r=await App.api('/design-review/status?participantId='+encodeURIComponent(id));if(!box.isConnected)return;box.textContent=r.complete?'回顾已完成，可继续整理作品。':r.survey_complete?'共同回顾已完成，请完成历史提问回顾。':r.total?'已完成 '+r.answered+' / '+r.total+' 条历史回复':'暂无可配对记录，请进入回顾并如实选择原因。';}catch(e){if(box.isConnected)box.textContent='回顾进度读取失败：'+e.message;}
+}
 function collectFields(){const x={};document.querySelectorAll('[data-field]').forEach(el=>x[el.dataset.field]=el.value);return x;}
 function setSaveStatus(text=''){const b=document.getElementById('saveStatus');if(b)b.textContent=text;}
 function cancelQueuedAutoSave(){if(autoSaveTimer){clearTimeout(autoSaveTimer);autoSaveTimer=null;}}

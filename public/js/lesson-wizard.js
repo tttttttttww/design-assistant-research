@@ -51,7 +51,8 @@ function lessonWizardHtml(s,r){
   const lesson=Number(s.actual_lesson||0),isSix=lesson===6,isSeven=lesson===7,firstDone=w8StepDone('task1'),secondDone=w8StepDone('task2');
   const hasHelpScaffold=state.ai_variant==='supported';
   const min1=Number(s.task_flow.steps[0].min_ai_exchanges||0),min2=Number(s.task_flow.steps[1].min_ai_exchanges||0);
-  const labels=isSeven?['上传上节图纸','设计自检','图纸自主迭代','原型自主迭代','回顾与提交']:['看已有成果','找问题','AI讨论与任务一','做今天的任务','回顾与提交'];
+  const isTen=lesson===10;
+  const labels=isTen?['查看已有成果','成果检查','确认检查','整理作品','提交成果']:isSeven?['上传上节图纸','设计自检','图纸自主迭代','原型自主迭代','回顾与提交']:['看已有成果','找问题','AI讨论与任务一','做今天的任务','回顾与提交'];
   const tabs=labels.map((label,i)=>`<button type="button" class="wizard-tab ${i===wizardPage?'current':''}" data-wizard-page="${i}" ${i===3&&!firstDone?'disabled':''}><span>${i+1}</span><small>${esc(label)}</small></button>`).join('');
   const vals=displayTextFields(), all=s.fields||[];
   const renderFields=arr=>arr.map(f=>fieldHtml(f,vals[f.key]??'',Boolean(r.submitted_at||state.session_locked||(firstDone&&f.stage==='task1')))).join('');
@@ -59,7 +60,7 @@ function lessonWizardHtml(s,r){
   const checkFields=all.filter(f=>f.stage==='task1'&&/_check[123]$/.test(f.key));
   const notes=all.filter(f=>f.stage==='task1'&&(isSeven?/(_check_evidence|_peer)$/.test(f.key):/(_check_evidence|_peer|_focus)$/.test(f.key)));
   const task2Fields=all.filter(f=>f.stage==='task2');
-  const counter=(step,min)=>{const total=isSeven;const n=total?w8Count("task1")+w8Count("task2"):w8Count(step);const goal=total?Number(s.task_flow.min_ai_exchanges_total||10):min;return `<div class="wizard-counter">${total?"本节累计有效AI对话":"AI对话"}：<b data-w8-exchange-count="${total?"total":step}">${n}</b> / ${goal} 轮 <span>（一问一答算1轮）</span></div>`;};
+  const counter=(step,min)=>{if(isTen)return '';const total=isSeven;const n=total?w8Count("task1")+w8Count("task2"):w8Count(step);const goal=total?Number(s.task_flow.min_ai_exchanges_total||10):min;return `<div class="wizard-counter">${total?"本节累计有效AI对话":"AI对话"}：<b data-w8-exchange-count="${total?"total":step}">${n}</b> / ${goal} 轮 <span>（一问一答算1轮）</span></div>`;};
   const btn=(text,page,kind='orange')=>`<button type="button" class="btn ${kind}" data-wizard-next="${page}">${text}</button>`;
   const note='<p class="small">实事求是。没有做到的内容可以保留空白或写清楚未完成，保存后下节继续。</p>';
   let pageHtml='';
@@ -89,7 +90,7 @@ function lessonWizardHtml(s,r){
        <h3>提交两份不同的成果</h3><p class="small">① 填写完整的科学知识与材料学习单；② 标出科学知识、材料和用途的新版设计图。每项各选择一次照片，系统自动保存；没有新修改不必重复上传。</p><div class="wizard-files mini-evidence-grid">${a('l06_science_learning_sheet')}${a('l06_design_version')}</div>`;
     };
     const seventhDrawingHtml=()=>w7DrawingRevisionHtml()
-    pageHtml=`<h2>${isSeven?'图纸：需要就改，满意就制作':isSix?'任务一：完善设计图':'把检查结果告诉AI'}</h2>
+    pageHtml=`<h2>${isSeven?'图纸：需要就改，满意就制作':isSix?'任务一：完善设计图':isTen?'确认检查结果':'把检查结果告诉AI'}</h2>
       <p>${isSeven?'修改了就填写“改了哪里”并上传新图；不修改直接制作原型。':isSix?(hasHelpScaffold?'选一个适合自己设计的科学知识，说明应用位置。向AI求助时可以结合自己的真实图纸说明困难。':'选一个适合自己设计的科学知识，说明应用位置和用途，再完成设计图。'):(hasHelpScaffold?'把检查结果、不确定的地方或同伴的意见告诉AI，结合实际情况判断。':'根据今天的任务，自主选择需要讨论的设计问题，继续完成作品。')}</p>
       ${isSeven?seventhDrawingHtml():isSix?W6():(hasHelpScaffold?`<div class="wizard-help"><strong>求助提示</strong><p>“我检查到……，已经试过……，但还不确定……。应该先检查什么？”</p><span class="small">不需要照抄，根据自己的情况提问。</span></div>`:'')}
       ${isSeven?'':counter('task1',min1)}<div class="wizard-nav">${btn('返回检查',1,'secondary')}
@@ -104,11 +105,11 @@ function lessonWizardHtml(s,r){
       ${photoHtml}${isSeven?'':counter('task2',min2)}
       <div class="wizard-nav">${btn(isSeven?'返回图纸':'上一步',2,'secondary')}${btn('下一步：回顾今天',4)}</div>`;
   }else{
-    pageHtml=`<h2>${hasHelpScaffold?'下课前回顾AI求助':'下课前记录任务进度'}</h2><p>${hasHelpScaffold?'选择本节真实AI对话，想想建议是否有用、自己怎样处理。':'简单写下今天做到了哪里，下一步准备做什么；没有完成也可以保存。'}</p>
-      ${lessonReviewHtml(s)}
+    pageHtml=`<h2>${isTen?'成果确认':hasHelpScaffold?'下课前回顾AI求助':'下课前记录任务进度'}</h2><p>${isTen?'确认作品记录真实完整。':hasHelpScaffold?'选择本节真实AI对话，想想建议是否有用、自己怎样处理。':'简单写下今天做到了哪里，下一步准备做什么；没有完成也可以保存。'}</p>
+      ${isTen?'<p>已完成历史回顾后，检查并提交本节真实成果。</p>':lessonReviewHtml(s)}
       <div class="wizard-summary">${isSeven?counter('task2',min2):counter('task1',min1)+counter('task2',min2)}</div>
       ${secondDone?'<p class="wizard-complete">这节课已经完成并提交。</p>':
-       `<div class="wizard-nav">${btn('返回继续任务',firstDone?3:2,'secondary')}<button type="button" class="btn orange" id="submitW8Task2" ${firstDone&&!r.submitted_at&&!state.session_locked?'':'disabled'}>检查并提交本节</button></div><p class="small">还没完成要求时先保存进度。第7节最终提交需要本节累计10轮完整AI对话和至少一版已配对的真实原型（整体图、佩戴图）。</p>`}`;
+       `<div class="wizard-nav">${btn('返回继续任务',firstDone?3:2,'secondary')}<button type="button" class="btn orange" id="submitW8Task2" ${firstDone&&!r.submitted_at&&!state.session_locked?'':'disabled'}>检查并提交本节</button></div><p class="small">还没完成要求时先保存进度。${isSeven?'第7节最终提交需要本节累计10轮完整AI对话和至少一版已配对的真实原型（整体图、佩戴图）。':''}</p>`}`;
   }
   const exit=r.submitted_at&&!state.session_locked?'<button type="button" class="btn secondary" id="reopenSession">继续修改本节记录</button>':`<button type="button" class="btn secondary" id="saveAndExit" ${state.session_locked?'disabled':''}>保存进度并退出</button>`;
   return `<section class="lesson-wizard"><div class="wizard-heading"><div><span class="eyebrow">第${lesson}节 · 每节60分钟</span><h1>${esc(s.title)}</h1><p>一次只做一步。没做完也可以保存。</p></div><span class="wizard-badge">${secondDone?'已完成':firstDone?'已进入任务二':'进行中'}</span></div>
