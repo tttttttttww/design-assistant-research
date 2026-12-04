@@ -10,7 +10,7 @@ const wrap=fn=>async(req,res)=>{try{await fn(req,res)}catch(e){console.error('ev
 function context(req,res){const id=normalizeParticipantId(req.params.id),sid=String(req.params.sid||'').toUpperCase(),config=getSessionConfig(sid);if(!validateParticipantId(id)||!config){res.status(400).json({error:'编号或课次无效'});return null}return {id,sid,config}}
 function validImage(p,id,sid){if(typeof p!=='string'||p.split('/').some(x=>!x||x==='.'||x==='..')||!/\.(png|jpg|jpeg|webp)$/i.test(p))return false;return p.startsWith('uploads/'+id+'/'+sid+'/')||p.startsWith('participants/'+id+'/sessions/'+sid+'/workshop-v1/files/')}
 const imageUrl=(id,sid,p)=>'/express/api/admin/evidence-studio/'+id+'/'+sid+'/image?key='+encodeURIComponent(p);
-router.get('/evidence-studio/catalog',wrap(async(req,res)=>res.json({sessions:SESSIONS.map(s=>({id:s.id,title:s.title}))})));
+router.get('/evidence-studio/catalog',wrap(async(req,res)=>res.json({sessions:SESSIONS.map(s=>({id:s.id,title:s.title,actual_lesson:s.actual_lesson??s.order,archived:!!s.archived}))})));
 router.get('/evidence-studio/:id/:sid',wrap(async(req,res)=>{const c=context(req,res);if(!c)return;const {id,sid,config}=c;
 const [record,messages,events,revisions,versions]=await Promise.all([research.getSessionRecord(id,sid),research.getMessages(id,sid),research.getEvents(id,sid),research.getRevisions(id,sid),research.getArtifactVersions(id,sid)]);
 const labels=Object.fromEntries((config.artifacts||[]).map(a=>[a.key,a.label])),fields=Object.fromEntries((config.fields||[]).map(f=>[f.key,f.label]));
