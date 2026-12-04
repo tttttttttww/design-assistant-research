@@ -14,10 +14,12 @@ function validImage(p,id,sid){if(typeof p!=='string'||p.split('/').some(x=>!x||x
 const imageUrl=(id,sid,p)=>'/express/api/admin/evidence-studio/'+id+'/'+sid+'/image?key='+encodeURIComponent(p);
 router.get('/evidence-studio/catalog',wrap(async(req,res)=>res.json({sessions:SESSIONS.filter(s=>!s.hidden_from_platform).map(s=>({id:s.id,title:s.title,actual_lesson:s.actual_lesson??s.order,archived:!!s.archived}))})));
 async function readExistingWorks(id,sid,record=null){
- const versions=await research.getArtifactVersions(id,sid,record),known=new Set(Object.values(versions).flatMap(v=>v.map(x=>x.file_path)));
- const uploads=await storage.listObjects('uploads/'+id+'/'+sid+'/');
+ const errors=[];let versions={};try{versions=await research.getArtifactVersions(id,sid,record)}catch{errors.push('作品版本索引')}
+ const known=new Set(Object.values(versions).flatMap(v=>v.map(x=>x.file_path)));
+ try{const uploads=await storage.listObjects('uploads/'+id+'/'+sid+'/');
  for(const row of uploads){const p=row.key,parts=p.split('/');if(parts.length!==5||parts[3]==='chat'||known.has(p)||!validImage(p,id,sid))continue;const key=parts[3];(versions[key]??=[]).push({file_path:p,file_name:parts[4],version_no:null,original_order_unknown:true,kind:'unindexed_legacy_image'});known.add(p)}
- return versions;
+ }catch{errors.push('上传原图')}
+ return {versions,errors};
 }
 
 // Read a small batch of the class gallery. Do not fetch chat logs or modify records.
@@ -27,8 +29,8 @@ if(!config||config.archived||!Number.isInteger(start)||start<0||start>=30)return
 const ids=Array.from({length:30},(_,i)=>'S'+String(i+1).padStart(2,'0')).slice(start,start+3);
 const labels=Object.fromEntries((config.artifacts||[]).map(a=>[a.key,a.label]));
 const rows=await Promise.all(ids.map(async id=>{try{
-const versions=await readExistingWorks(id,sid);
-return {id,status:'read',groups:Object.entries(versions||{}).map(([key,list])=>({key,label:labels[key]||({workshop_design:'作品图纸',workshop_work:'实物作品'}[key])||key,versions:list.map(v=>({version:v.original_order_unknown?null:v.version_no??null,unknown:!!v.original_order_unknown,note:v.change_note||'',at:v.uploaded_at||v.saved_at||'',image:validImage(v.file_path,id,sid)?imageUrl(id,sid,v.file_path):''}))}))};
+const {versions,errors}=await readExistingWorks(id,sid);
+return {id,status:errors.length?'partial':'read',readErrors:errors,groups:Object.entries(versions||{}).map(([key,list])=>({key,label:labels[key]||({workshop_design:'作品图纸',workshop_work:'实物作品'}[key])||key,versions:list.map(v=>({version:v.original_order_unknown?null:v.version_no??null,unknown:!!v.original_order_unknown,note:v.change_note||'',at:v.uploaded_at||v.saved_at||'',image:validImage(v.file_path,id,sid)?imageUrl(id,sid,v.file_path):''}))}))};
 }catch{return {id,status:'read_error',groups:[]}}}));
 res.json({rows,next:start+ids.length<30?start+ids.length:null});
 }));
@@ -47,7 +49,8 @@ router.get('/evidence-studio/class-index/:sid',wrap(async(req,res)=>{
  res.json({rows,next:start+ids.length<30?start+ids.length:null});
 }));
 router.get('/evidence-studio/:id/:sid',wrap(async(req,res)=>{const c=context(req,res);if(!c)return;const {id,sid,config}=c;
-const readErrors=[];const sources=await Promise.allSettled([research.getSessionRecord(id,sid),research.getMessages(id,sid),research.getEvents(id,sid),research.getRevisions(id,sid),readExistingWorks(id,sid)]);const names=['任务文字','AI对话','行为记录','修改记录','作品'];const fallback=[{},[],[],[],{}];const [record,messages,events,revisions,versions]=sources.map((r,i)=>{if(r.status==='fulfilled')return r.value;readErrors.push(names[i]);return fallback[i]});
+const readErrors=[];const sources=await Promise.allSettled([research.getSessionRecord(id,sid),research.getMessages(id,sid),research.getEvents(id,sid),research.getRevisions(id,sid),readExistingWorks(id,sid)]);const names=['任务文字','AI对话','行为记录','修改记录','作品'];const fallback=[{},[],[],[],{versions:{},errors:[]}];const [record,messages,events,revisions,works]=sources.map((r,i)=>{if(r.status==='fulfilled')return r.value;readErrors.push(names[i]);return fallback[i]});
+const versions=works.versions;readErrors.push(...works.errors);
 const modules={},moduleErrors=[];if(sid==='W9'){const names=['portfolio','review','vote','improve','reflection','assessment','final'];const out=await Promise.allSettled(names.map(name=>workshop.rows({id},name)));out.forEach((r,i)=>{if(r.status==='fulfilled')modules[names[i]]=r.value;else moduleErrors.push(names[i])});}
 const labels=Object.fromEntries((config.artifacts||[]).map(a=>[a.key,a.label])),fields=Object.fromEntries((config.fields||[]).map(f=>[f.key,f.label]));
 const groups=Object.entries(versions).map(([key,list])=>({key,label:labels[key]||({workshop_design:'作品图纸',workshop_work:'实物作品'}[key])||key,versions:list.map(v=>({id:v.version_id||v.operation_id||v.file_name,version:v.original_order_unknown?null:v.version_no??null,kind:v.kind||'',unknown:!!v.original_order_unknown,at:v.uploaded_at||v.saved_at||'',note:v.change_note||'',source:v.change_source||'',refs:[...new Set([...(Array.isArray(v.ai_message_ids)?v.ai_message_ids:[]),v.ai_message_id].filter(Boolean))],image:validImage(v.file_path,id,sid)?imageUrl(id,sid,v.file_path):''}))}));
