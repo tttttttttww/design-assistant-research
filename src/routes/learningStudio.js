@@ -14,9 +14,10 @@ const ids=Array.from({length:30},(_,i)=>'S'+String(i+1).padStart(2,'0'));
 const wrap=fn=>async(req,res)=>{try{await fn(req,res)}catch(e){console.error('learning-studio',e);res.status(e.status||503).json({error:e.status?e.message:'读取或调用失败，请核查服务。'})}};
 const clean=(x,n)=>String(x??'').trim().slice(0,n);
 const error=(s,status=400)=>Object.assign(Error(s),{status});
+async function strictMessages(prefix){const keys=await storage.listObjects(prefix+'chat/messages/');const rows=[];for(let i=0;i<keys.length;i+=5){const part=await Promise.all(keys.slice(i,i+5).map(async k=>{const raw=await storage.getObject(k.key);if(!raw)throw Error('Message object missing after listing');return JSON.parse(raw)}));rows.push(...part)}return rows.sort((a,b)=>Number(a.message_index||0)-Number(b.message_index||0))}
 async function readOne(id,s,detail=false){
  const prefix='participants/'+id+'/sessions/'+s.id+'/';
- const [raw,messages,chat,versions]=await Promise.all([storage.getObject(prefix+'record.json'),research.getMessages(id,s.id),research.getChatSession(id,s.id),research.getArtifactVersions(id,s.id)]);
+ const [raw,messages,chat,versions]=await Promise.all([storage.getObject(prefix+'record.json'),strictMessages(prefix),research.getChatSession(id,s.id),research.getArtifactVersions(id,s.id)]);
  const record=raw?JSON.parse(raw):{};
  const list=Object.entries(versions).flatMap(([key,vs])=>vs.map(v=>({...v,artifact_key:key})));
  const out=summarize({...record,user_turn_count:Math.max(Number(record.user_turn_count||0),Number(chat?.user_turn_count||0))},messages,s,!!raw,list);
