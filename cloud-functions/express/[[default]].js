@@ -9,6 +9,7 @@ import chatRoutes from '../../src/routes/chat.js';
 import uploadRoutes from '../../src/routes/upload.js';
 import workshopRoutes from '../../src/routes/workshop.js';
 import adminRoutes from '../../src/routes/admin.js';
+import classroomLabRoutes from '../../src/routes/classroomLab.js';
 import { securityMiddleware } from '../../src/middleware/security.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -19,6 +20,7 @@ app.use(express.urlencoded({ extended: true, limit: '12mb' }));
 app.use(cookieParser());
 app.use(express.static(join(__dirname, '../../../public')));
 app.get('/health', (req, res) => { res.setHeader('Cache-Control','no-store, max-age=0'); res.json({ ok: true, version: 'course-v12.7.1-live-vote', release: '20261130l', runtime: 'edgeone-pages-express' }); });
+app.use('/api', classroomLabRoutes);
 app.use('/api', workshopRoutes);
 app.use('/api', authRoutes);
 app.use('/api', courseRoutes);
