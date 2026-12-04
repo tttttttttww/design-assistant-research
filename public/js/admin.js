@@ -833,7 +833,7 @@ const historyOneSid=document.getElementById('historySessionOne');
 const historyOneStudent=document.getElementById('historyStudentOne');
 const historyOneLink=document.getElementById('historyOneDownload');
 if(historyOneSid&&historyOneStudent&&historyOneLink){
- historyOneSid.innerHTML=Array.from({length:13},(_,i)=>`<option value="W${i+1}">W${i+1}</option>`).join('');
+ historyOneSid.innerHTML=Array.from({length:12},(_,i)=>`<option value="W${i+1}">W${i+1}</option>`).join('');
  historyOneSid.value='W5';
  historyOneStudent.innerHTML=Array.from({length:30},(_,i)=>`<option value="S${String(i+1).padStart(2,'0')}">S${String(i+1).padStart(2,'0')}</option>`).join('');
  const sync=()=>{historyOneLink.href=`/express/api/admin/export/history-session/${historyOneSid.value}.zip?participant_id=${historyOneStudent.value}`;historyOneLink.dataset.name=`original_history_${historyOneSid.value}_${historyOneStudent.value}.zip`;};
@@ -847,7 +847,7 @@ if(historyOneSid&&historyOneStudent&&historyOneLink){
  const ids=document.getElementById('recoveryId'),sid=document.getElementById('recoverySession');
  if(!ids||!sid)return;
  ids.innerHTML=Array.from({length:30},(_,i)=>`<option value="S${String(i+1).padStart(2,'0')}">S${String(i+1).padStart(2,'0')}</option>`).join('');
- sid.innerHTML=Array.from({length:13},(_,i)=>`<option value="W${i+1}">W${i+1}</option>`).join('');sid.value='W4';
+ sid.innerHTML=Array.from({length:12},(_,i)=>`<option value="W${i+1}">W${i+1}</option>`).join('');sid.value='W4';
  document.getElementById('recoveryProbe').onclick=async()=>{const dest=document.getElementById('recoveryResult');dest.textContent='正在只读检查…';try{dest.textContent=JSON.stringify(await api('/recovery/probe'),null,2);}catch(e){dest.textContent='读取失败（不代表数据为0）：'+e.message;}};
  document.getElementById('recoveryDownload').onclick=()=>{const url=`/express/api/admin/recovery/backup/${encodeURIComponent(ids.value)}/${encodeURIComponent(sid.value)}.zip`;const a=document.createElement('a');a.href=url;a.download='';document.body.appendChild(a);a.click();a.remove();};
 })();
