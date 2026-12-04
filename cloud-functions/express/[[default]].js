@@ -10,6 +10,7 @@ import uploadRoutes from '../../src/routes/upload.js';
 import workshopRoutes from '../../src/routes/workshop.js';
 import adminRoutes from '../../src/routes/admin.js';
 import classroomLabRoutes from '../../src/routes/classroomLab.js';
+import evidenceStudioRoutes from '../../src/routes/evidenceStudio.js';
 import { securityMiddleware } from '../../src/middleware/security.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -26,6 +27,7 @@ app.use('/api', authRoutes);
 app.use('/api', courseRoutes);
 app.use('/api', chatRoutes);
 app.use('/api', uploadRoutes);
+app.use('/api/admin', evidenceStudioRoutes);
 app.use('/api/admin', adminRoutes);
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));
 app.use((error, req, res, next) => { console.error('Unhandled error', error); res.status(500).json({ error: '服务器内部错误，请稍后重试。' }); });
