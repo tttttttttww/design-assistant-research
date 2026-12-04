@@ -66,7 +66,7 @@ verifyCurrentDeployment();
 async function check() {
   try {
     await api('/settings');
-    showApp();
+    if(showApp())return;
     await loadSettings();
     await loadParticipants();
     startLiveTimer();
@@ -78,6 +78,7 @@ async function check() {
   }
 }
 function showApp() {
+  if(new URLSearchParams(location.search).get('next')==='history'){location.replace('/history-center.html');return true;}
   document.getElementById('login').classList.add('hidden');
   document.getElementById('app').classList.remove('hidden');
 }
@@ -86,7 +87,7 @@ document.getElementById('loginForm').onsubmit = async e => {
   e.preventDefault();
   try {
     await api('/login', { method: 'POST', body: JSON.stringify({ password: document.getElementById('password').value }) });
-    showApp();
+    if(showApp())return;
     await loadSettings();
     await loadParticipants();
     startLiveTimer();
