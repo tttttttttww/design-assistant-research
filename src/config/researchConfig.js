@@ -268,9 +268,9 @@ const artifact = (key, label, options = {}) => ({
 
 export const SESSIONS = [
   {
-    id:'W1', order:1, date:'9/14',
+    id:'W1', order:2, actual_lesson:2, date:'9/14',
     title:'椅子快速设计挑战', subtitle:'平台试用｜熟悉任务与记录方式',
-    student_label:'第1课 · 设计热身', research_role:'pilot', phase:'pilot', ai_mode:'free', candidate:false,
+    student_label:'第2课 · 设计热身', research_role:'pilot', phase:'pilot', ai_mode:'free', candidate:false,
     brief:[
       '小林喜欢坐着画画。画画时，他经常同时使用画本、画笔和水杯。',
       '普通椅子只能坐，很多东西没地方放，坐久了也不舒服。',
@@ -282,9 +282,9 @@ export const SESSIONS = [
     prompt_context:'本课是平台试用，学生可自由使用AI设计助手。',
   },
   {
-    id:'W2', order:2, date:'9/21',
+    id:'W2', order:1, actual_lesson:1, date:'9/21',
     title:'重新设计学校午餐体验', subtitle:'共同AI试用任务｜需求判断、方案权衡与反馈后修订',
-    student_label:'第2课 · 共同试用', research_role:'pilot_trial', phase:'pilot', ai_mode:'free', candidate:false, chat_image_enabled:false,
+    student_label:'第1课 · 共同试用', research_role:'pilot_trial', phase:'pilot', ai_mode:'free', candidate:false, chat_image_enabled:false,
     source_course:'Stanford d.school: Redesign the School Lunch Experience',
     brief:[
       '今天你要重新设计的不是某一道菜，而是“学校午餐体验”：从下课、了解当天选择、排队取餐、找座位、用餐，到最后离开。',
@@ -2187,6 +2187,8 @@ if(EXHIBIT_LESSON8){
   EXHIBIT_LESSON8.prompt_context='第8节按真实进度上传图纸及作品版本，完成后填写五步简介并发布供互评；互评后单独记录AI建议处理；允许未完成学生先保存；A/B不同求助支持保持原有协议，三轮完成门槛只适用于最终提交。';
 }
 
+// Correct actual teaching order; preserve original IDs and original date metadata for audit.
+SESSIONS.sort((a,b)=>Number(a.order)-Number(b.order));
 export function getSessionConfig(id) { return SESSIONS.find(s => s.id === id) || null; }
 
 export function aiVariantFor({ session, condition, isTest = false }) {
