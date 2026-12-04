@@ -293,10 +293,40 @@ router.get('/participants', requireAdmin, async (req, res) => {
 });
 
 // 实时监看只读“课次记录 + chat session”，不反复读取31名学生的全部消息历史。
+
+// Viewing past records must never change the classroom's active lesson.
+function viewedSession(req,settings){
+ const sid=String(req.query.session_id||settings.active_session_id).toUpperCase();
+ if(!SESSIONS.some(s=>s.id===sid&&!s.hidden_from_platform))throw Object.assign(new Error('查看课次无效'),{status:400});
+ return sid;
+}
+async function verifiedLiveRow(id,sid){
+ const [r,c,live,listed,uploads]=await Promise.all([
+  researchService.getSessionRecord(id,sid),researchService.getChatSession(id,sid),researchService.getLiveTrace(id,sid),
+  storageService.listObjects('participants/'+id+'/sessions/'+sid+'/chat/messages/'),
+  storageService.listObjects('uploads/'+id+'/'+sid+'/')
+ ]);
+ const files=listed.filter(x=>/\.json$/i.test(x.key));let user=0,assistant=0;
+ for(let i=0;i<files.length;i+=8){const batch=await Promise.all(files.slice(i,i+8).map(async x=>{const raw=await storageService.getObject(x.key);if(raw==null)throw Error('原始消息对象不可读');return JSON.parse(raw)}));for(const m of batch){if(m.role==='user')user++;if(m.role==='assistant')assistant++}}
+ const hasTask=Object.values(r.text_fields||{}).some(v=>v!=null&&String(v).trim()!=='')||Object.keys(r.artifacts||{}).length>0||uploads.some(x=>!x.key.includes('/chat/')&&/\.(jpg|jpeg|png|webp)$/i.test(x.key));
+ const status=liveStatusFrom(r,c,live);
+ const has=!!(r.started_at||r.saved_at||r.submitted_at||hasTask||files.length||c?.user_turn_count||c?.assistant_turn_count);
+ const mismatch=Number(c?.user_turn_count||0)>user||Number(c?.assistant_turn_count||0)>assistant;
+ return {participant_id:id,active_session_id:sid,started:!!r.started_at,submitted:!!r.submitted_at,ai_used:user>0,user_turn_count:mismatch?null:user,assistant_turn_count:mismatch?null:assistant,raw_message_count:files.length,live_status:status==='not_started'?(has?'saved_record':'no_record'):status,record_found:has,record_checked:true,count_mismatch:mismatch,task_field_label:c?.last_task_field_label||live?.task_field_label||'',last_student_message_preview:c?.last_student_message_preview||''};
+}
+router.get('/live-record-check/:sid',requireAdmin,async(req,res)=>{
+ try{const sid=String(req.params.sid).toUpperCase(),start=Number(req.query.start||0);
+ if(!SESSIONS.some(s=>s.id===sid&&!s.hidden_from_platform)||!Number.isInteger(start)||start<0||start>=30)return res.status(400).json({error:'课次或分页无效'});
+ const ids=formalIds().slice(start,start+3);
+ const rows=await Promise.all(ids.map(async id=>{try{return await verifiedLiveRow(id,sid)}catch{return {participant_id:id,active_session_id:sid,read_error:true,live_status:'read_error',user_turn_count:null,assistant_turn_count:null,record_checked:true}}}));
+ res.setHeader('Cache-Control','no-store');res.json({session_id:sid,rows,next:start+ids.length<30?start+ids.length:null});
+ }catch(e){res.status(e.status||503).json({error:'原始记录检查失败'})}
+});
+
 router.get('/live-statuses', requireAdmin, async (req, res) => {
   try {
     const settings = await researchService.getSettings();
-    const sid = settings.active_session_id;
+    const sid = viewedSession(req,settings);
     const ids = await allIds(true);
     const rows=[];let failedCount=0;
     for(let i=0;i<ids.length;i+=4){
@@ -334,7 +364,7 @@ router.get('/live-statuses', requireAdmin, async (req, res) => {
     res.json({session_id:sid,rows,failed_count:failedCount,partial:failedCount>0,server_time:new Date().toISOString()});
   } catch (e) {
     console.error(e);
-    res.status(500).json({ error: '读取实时状态失败' });
+    res.status(e.status||500).json({ error: '读取实时状态失败' });
   }
 });
 router.post('/participants/create-default', requireAdmin, async (req, res) => {
@@ -484,7 +514,7 @@ router.get('/live/:participantId', requireAdmin, async (req, res) => {
     const id = normalizeParticipantId(req.params.participantId);
     if (!validateParticipantId(id)) return res.status(400).json({ error: '编号无效' });
     const settings = await researchService.getSettings();
-    const sid = settings.active_session_id;
+    const sid = viewedSession(req,settings);
     const afterMessage = Math.max(0, Number(req.query.afterMessage || 0));
     const afterEvent = Math.max(0, Number(req.query.afterEvent || 0));
     const afterRevision = Math.max(0, Number(req.query.afterRevision || 0));
@@ -492,7 +522,7 @@ router.get('/live/:participantId', requireAdmin, async (req, res) => {
       researchService.getSessionRecord(id, sid),
       researchService.getChatSession(id, sid),
       researchService.getLiveTrace(id, sid),
-      researchService.getMessagesAfter(id, sid, afterMessage),
+      req.query.full==='1'?researchService.getMessages(id,sid):researchService.getMessagesAfter(id, sid, afterMessage),
       researchService.getEventsAfter(id, sid, afterEvent),
       researchService.getRevisionsAfter(id, sid, afterRevision),
     ]);
@@ -514,6 +544,7 @@ router.get('/live/:participantId', requireAdmin, async (req, res) => {
       last_student_message_preview: chat_session?.last_student_message_preview || '',
       live_draft_state: live || null,
     };
+    if(req.query.full==='1'){const user=chat_messages.filter(m=>m.role==='user').length,assistant=chat_messages.filter(m=>m.role==='assistant').length;row.count_mismatch=(row.user_turn_count>user||row.assistant_turn_count>assistant);row.user_turn_count=row.count_mismatch?null:user;row.assistant_turn_count=row.count_mismatch?null:assistant;if(row.live_status==='not_started'&&(chat_messages.length||record.saved_at||Object.keys(record.text_fields||{}).length||Object.keys(record.artifacts||{}).length))row.live_status='saved_record';}
     res.json({ session_id: sid, record, chat_session, chat_messages, events, revisions, summary: row, server_time:new Date().toISOString() });
   } catch (e) { res.status(e.status || 500).json({ error: e.message || '读取实时对话失败' }); }
 });

@@ -21,6 +21,9 @@ const uploadApi = async (path, formData) => {
 
 let rows = [], settings = null, sessions = [], selectedParticipantId = '';
 let liveSelectedParticipantId = '';
+let liveViewSid='',liveViewRows=null,liveCheckSeq=0,liveDetailSeq=0;
+const viewedSid=()=>liveViewSid||settings?.active_session_id||'';
+const visibleLiveRows=()=>liveViewRows||rows;
 let liveAutoRefresh = true;
 let liveTimer = null;
 let liveRefreshing = false;
@@ -104,6 +107,7 @@ async function loadSettings() {
   settings = await api('/settings');
   if(!Array.isArray(settings.sessions)||!settings.active_session_id)throw new Error('后台未返回有效课次设置。请确认当前 Pages 部署包含云函数及完整配置，不能把空数据当作正常设置。');
   sessions = settings.sessions;
+  const selector=document.getElementById('liveSessionSelect');if(selector){const prev=liveViewSid;const available=sessions.filter(s=>!s.hidden_from_platform&&s.id!=='W13').sort((a,b)=>(a.actual_lesson||a.order)-(b.actual_lesson||b.order));selector.innerHTML='<option value="">当前课堂</option>'+available.map(s=>`<option value="${esc(s.id)}">${esc(s.archived?'旧课次 '+s.id:'第'+(s.actual_lesson||s.order)+'节')} · ${esc(s.title)}</option>`).join('');selector.value=available.some(s=>s.id===prev)?prev:'';liveViewSid=selector.value;}
   const f = document.getElementById('settingsForm');
   const activeOptions=sessions.filter(s=>!s.hidden_from_platform&&(!s.archived||s.id===settings.active_session_id)).sort((a,b)=>(a.actual_lesson||a.order)-(b.actual_lesson||b.order));
   f.active_session_id.innerHTML = activeOptions.map(s => `<option value="${s.id}">${s.actual_lesson?'第'+s.actual_lesson+'节':'历史课次'} · ${esc(s.title)}（${s.id}）</option>`).join('');
@@ -337,13 +341,13 @@ async function loadParticipants() {
     e.stopPropagation();
     resetOne(btn.dataset.id, sid);
   });
-  renderLiveParticipantList();
+  if(!liveViewSid){liveViewRows=null;renderLiveParticipantList();}else refreshLiveMonitor({force:true});
   return failedCount===0;
 }
 
 
 const liveStatusMeta = status => ({
-  read_error:['读取失败（不是0）','error'], not_started:['未进入','muted'], working:['任务中','working'], ai_open:['已打开AI','aiopen'],
+  read_error:['读取失败','error'], no_record:['未找到记录','muted'], saved_record:['有历史记录','working'], not_started:['未进入','muted'], working:['任务中','working'], ai_open:['已打开AI','aiopen'],
   typing:['正在输入','typing'], draft_cancelled:['取消发送','draftcancel'], draft_left:['草稿未发','draftleft'],
   processing:['AI处理中','processing'], replied:['已回复','replied'], error:['异常','error'], submitted:['已提交','submitted'],
 }[status] || ['—','muted']);
@@ -363,9 +367,9 @@ function renderLiveParticipantList(){
   const box=document.getElementById('liveParticipantList');
   if(!box) return;
   const oldScroll=box.scrollTop;
-  const ordered=[...rows].sort((a,b)=>{
-    if(a.is_test&&!b.is_test) return -1;
-    if(!a.is_test&&b.is_test) return 1;
+  const ordered=[...visibleLiveRows()].sort((a,b)=>{
+    if(a.is_test&&!b.is_test) return 1;
+    if(!a.is_test&&b.is_test) return -1;
     return String(a.participant_id).localeCompare(String(b.participant_id));
   });
   const formalCount=ordered.filter(x=>!x.is_test).length;
@@ -376,7 +380,7 @@ function renderLiveParticipantList(){
     const gradeText=x.is_test?'测试账号':`${esc(x.grade||'—')}年级`;
     const testBadge=x.is_test?' <span class="badge test-badge">测试</span>':'';
     const preview=x.last_student_message_preview?`<div class="live-preview">${esc(x.last_student_message_preview)}</div>`:'';
-    return `<button class="live-student ${x.is_test?'test-account ':''}${liveSelectedParticipantId===x.participant_id?'selected':''}" data-id="${x.participant_id}" type="button"><div class="live-student-top"><strong>${x.participant_id}${testBadge}</strong><span class="live-status ${cls}">${label}</span></div><div class="live-student-meta"><span>${gradeText}</span><span>${x.read_error?'读取失败':`${x.user_turn_count??0}条提问`}</span><span>${x.task_field_label?esc(x.task_field_label):'—'}</span></div>${preview}</button>`;
+    return `<button class="live-student ${x.is_test?'test-account ':''}${liveSelectedParticipantId===x.participant_id?'selected':''}" data-id="${x.participant_id}" type="button"><div class="live-student-top"><strong>${x.participant_id}${testBadge}</strong><span class="live-status ${cls}">${label}</span></div><div class="live-student-meta"><span>${gradeText}</span><span>${x.read_error?'读取失败':(x.user_turn_count==null?'消息待核对':`${x.user_turn_count}条提问`)}</span><span>${x.task_field_label?esc(x.task_field_label):'—'}</span></div>${preview}</button>`;
   }).join('') || '<div class="small">暂无学生</div>');
   box.scrollTop=oldScroll;
   box.querySelectorAll('.live-student').forEach(btn=>btn.onclick=()=>selectLiveParticipant(btn.dataset.id));
@@ -451,7 +455,7 @@ function renderLiveParticipantPane(id,d,forceScroll=false){
   const x=d.summary||{};
   const [label,cls]=liveStatusMeta(x.live_status);
   const msgs=liveDetailCache.messages||[];
-  pane.innerHTML=`<div class="live-chat-head"><div><div class="row"><strong>${esc(id)}</strong><span class="live-status ${cls}">${label}</span></div><div class="small">${esc(d.session_id||'')} · 学生消息 ${x.read_error?'读取失败':x.user_turn_count||0} · AI回复 ${x.read_error?'读取失败':x.assistant_turn_count||0}${x.task_field_label?` · 当前/最近：${esc(x.task_field_label)}`:''}</div></div><button class="btn ghost mini open-full-detail" data-id="${esc(id)}" type="button">13周完整记录</button></div><div class="live-detail-body"><div class="live-chat-messages">${msgs.length?msgs.map(m=>liveMessageHtml(id,d.session_id,m)).join(''):'<div class="live-empty">当前课次还没有AI对话。</div>'}${x.processing?'<div class="live-thinking"><span class="spinner-inline"></span>AI正在处理学生刚刚发送的问题…</div>':''}</div><aside class="live-activity-panel">${liveActivityHtml()}</aside></div>`;
+  pane.innerHTML=`<div class="live-chat-head"><div><div class="row"><strong>${esc(id)}</strong><span class="live-status ${cls}">${label}</span></div><div class="small">${esc(d.session_id||'')} · 学生消息 ${x.read_error?'读取失败':x.user_turn_count??'—'} · AI回复 ${x.read_error?'读取失败':x.assistant_turn_count??'—'}${x.task_field_label?` · 当前/最近：${esc(x.task_field_label)}`:''}</div></div><button class="btn ghost mini open-full-detail" data-id="${esc(id)}" type="button">完整记录</button></div><div class="live-detail-body"><div class="live-chat-messages">${msgs.length?msgs.map(m=>liveMessageHtml(id,d.session_id,m)).join(''):'<div class="live-empty">当前课次还没有AI对话。</div>'}${x.processing?'<div class="live-thinking"><span class="spinner-inline"></span>AI正在处理学生刚刚发送的问题…</div>':''}</div><aside class="live-activity-panel">${liveActivityHtml()}</aside></div>`;
   pane.querySelector('.open-full-detail')?.addEventListener('click',()=>detail(id,true));
   const sc=pane.querySelector('.live-chat-messages'); if(sc&&(forceScroll||nearBottom)) sc.scrollTop=sc.scrollHeight;
   const ac=pane.querySelector('.live-activity-list'); if(ac&&activityNearBottom) ac.scrollTop=ac.scrollHeight;
@@ -465,7 +469,7 @@ async function loadLiveParticipant(id=liveSelectedParticipantId, forceScroll=fal
   const afterEvent=maxIdx(liveDetailCache.events,'event_index');
   const afterRevision=maxIdx(liveDetailCache.revisions,'revision_index');
   try{
-    const d=await api(`/live/${id}?afterMessage=${afterMessage}&afterEvent=${afterEvent}&afterRevision=${afterRevision}`);
+    const request=++liveDetailSeq,sid=viewedSid();const d=await api(`/live/${id}?session_id=${encodeURIComponent(sid)}&afterMessage=${afterMessage}&afterEvent=${afterEvent}&afterRevision=${afterRevision}&full=${reset?1:0}`);if(request!==liveDetailSeq||sid!==viewedSid()||id!==liveSelectedParticipantId)return;
     if(liveDetailCache.session_id && liveDetailCache.session_id!==d.session_id){
       liveDetailCache={id,session_id:d.session_id,messages:[],events:[],revisions:[]};
       return loadLiveParticipant(id,forceScroll,true);
@@ -493,13 +497,13 @@ async function refreshLiveMonitor({force=false}={}){
   const btn=document.getElementById('liveRefresh'); if(btn){btn.disabled=true;btn.textContent='刷新中…';}
   setLiveRefreshState('正在轻量刷新…','busy');
   try{
-    const fresh=await api('/live-statuses');
-    mergeLiveStatuses(fresh);
+    const sid=viewedSid(),fresh=await api('/live-statuses?session_id='+encodeURIComponent(sid));if(sid!==viewedSid())return;
+    if(liveViewSid){liveViewRows=fresh.rows.map(x=>({...rows.find(r=>r.participant_id===x.participant_id),...x}));}else{mergeLiveStatuses(fresh);liveViewRows=null;}
     renderLiveParticipantList();
     if(fresh.partial){setLiveRefreshState(`有${fresh.failed_count}个账号读取失败，不能计为0轮。自动刷新已暂停，可点击「立即刷新」重试。`,'error');liveAutoRefresh=false;const toggle=document.getElementById('liveToggle');if(toggle)toggle.textContent='继续自动刷新';}
     if(liveSelectedParticipantId) await loadLiveParticipant(liveSelectedParticipantId,false,false);
     liveLastRefreshAt=fresh?.server_time||new Date().toISOString();
-    if(!fresh.partial)setLiveRefreshState(`已更新 ${refreshClockText(liveLastRefreshAt)} · 下一次约15秒后`,'ok');
+    if(!fresh.partial)setLiveRefreshState(`已更新 ${refreshClockText(liveLastRefreshAt)}`,'ok');
   }catch(e){
     setLiveRefreshState(`刷新失败：${e.message}`,'error');
   } finally {
@@ -510,18 +514,19 @@ async function refreshLiveMonitor({force=false}={}){
 }
 function scheduleLiveTimer(){
   if(liveTimer) clearTimeout(liveTimer);
-  if(!liveAutoRefresh) return;
+  if(!liveAutoRefresh||liveViewSid) return;
   liveTimer=setTimeout(async()=>{ await refreshLiveMonitor(); scheduleLiveTimer(); },LIVE_POLL_MS);
 }
 function startLiveTimer(){
   if(liveTimer) clearTimeout(liveTimer);
-  if(settings?.active_session_id==='W9'){liveAutoRefresh=false;const toggle=document.getElementById('liveToggle');if(toggle)toggle.textContent='继续自动刷新';setLiveRefreshState('第9节默认暂停自动刷新，减少课堂并发负担；可手动刷新。');return;}
+  if(settings?.active_session_id==='W9'){liveAutoRefresh=false;const toggle=document.getElementById('liveToggle');if(toggle)toggle.textContent='继续自动刷新';setLiveRefreshState('自动刷新已暂停');refreshLiveMonitor({force:true});return;}
   refreshLiveMonitor().finally(scheduleLiveTimer);
 }
 
 document.getElementById('liveRefresh')?.addEventListener('click',async()=>{
   if(liveTimer)clearTimeout(liveTimer);
   await refreshLiveMonitor({force:true});
+  if(!visibleLiveRows().some(r=>!r.is_test&&(r.started||r.submitted||r.user_turn_count>0||r.assistant_turn_count>0)))await verifyLiveRecords();
   if(liveAutoRefresh)scheduleLiveTimer();
 });
 document.getElementById('liveToggle')?.addEventListener('click',e=>{
@@ -533,6 +538,22 @@ document.getElementById('liveToggle')?.addEventListener('click',e=>{
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){ if(liveTimer) clearTimeout(liveTimer); liveTimer=null; }
   else if(liveAutoRefresh){ refreshLiveMonitor().finally(scheduleLiveTimer); }
+});
+
+
+async function verifyLiveRecords(){
+ const sid=viewedSid();if(!sid)return;const seq=++liveCheckSeq,btn=document.getElementById('liveVerify'),status=document.getElementById('liveVerifyStatus');if(btn)btn.disabled=true;
+ // Pause polling so that metadata-only results cannot replace verified data.
+ liveAutoRefresh=false;if(liveTimer)clearTimeout(liveTimer);document.getElementById('liveToggle').textContent='继续自动刷新';
+ liveViewRows=visibleLiveRows().map(r=>({...r}));let n=0,found=0,failed=0;
+ try{let start=0;while(start!==null){const d=await api('/live-record-check/'+encodeURIComponent(sid)+'?start='+start);if(seq!==liveCheckSeq||sid!==viewedSid())return;for(const r of d.rows){const ix=liveViewRows.findIndex(x=>x.participant_id===r.participant_id);if(ix>=0)liveViewRows[ix]={...liveViewRows[ix],...r};else liveViewRows.push(r);if(r.record_found)found++;if(r.read_error||r.count_mismatch)failed++;n++}start=d.next;renderLiveParticipantList();status.textContent='已检查 '+n+'/30 · 找到 '+found+' 人的原始记录'+(failed?' · '+failed+' 人需核查':'')}
+ status.textContent=found?'原始记录：'+found+' 人'+(failed?' · '+failed+' 人需核查':''):'本课当前存储未找到正式学生记录'+(failed?'（部分读取异常）':'')+'；可查看其他课次或历史存储检查。';
+ }catch(e){if(seq===liveCheckSeq)status.textContent='原始记录检查中断：'+e.message}finally{if(seq===liveCheckSeq&&btn)btn.disabled=false}
+}
+document.getElementById('liveVerify')?.addEventListener('click',verifyLiveRecords);
+document.getElementById('liveSessionSelect')?.addEventListener('change',async e=>{
+ ++liveCheckSeq;++liveDetailSeq;liveViewSid=e.target.value;liveViewRows=null;liveSelectedParticipantId='';liveDetailCache={id:'',session_id:'',messages:[],events:[],revisions:[]};document.getElementById('liveChatPane').innerHTML='<div class="live-empty">选择学生查看AI对话。</div>';document.getElementById('liveVerifyStatus').textContent='';document.getElementById('liveVerify').disabled=false;
+ if(liveTimer)clearTimeout(liveTimer);liveAutoRefresh=false;document.getElementById('liveToggle').textContent='继续自动刷新';await refreshLiveMonitor({force:true});if(!visibleLiveRows().some(r=>!r.is_test&&(r.started||r.submitted||r.user_turn_count>0||r.assistant_turn_count>0)))await verifyLiveRecords();
 });
 
 async function loadHistorySummary(){
