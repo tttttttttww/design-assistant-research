@@ -301,18 +301,23 @@ function viewedSession(req,settings){
  return sid;
 }
 async function verifiedLiveRow(id,sid){
- const [r,c,live,listed,uploads]=await Promise.all([
+ const [r,c,live,listed,uploads,workshopObjects]=await Promise.all([
   researchService.getSessionRecord(id,sid),researchService.getChatSession(id,sid),researchService.getLiveTrace(id,sid),
   storageService.listObjects('participants/'+id+'/sessions/'+sid+'/chat/messages/'),
-  storageService.listObjects('uploads/'+id+'/'+sid+'/')
+  storageService.listObjects('uploads/'+id+'/'+sid+'/'),
+  sid==='W9'?storageService.listObjects('participants/'+id+'/sessions/W9/workshop-v1/'):Promise.resolve([])
  ]);
  const files=listed.filter(x=>/\.json$/i.test(x.key));let user=0,assistant=0;
  for(let i=0;i<files.length;i+=8){const batch=await Promise.all(files.slice(i,i+8).map(async x=>{const raw=await storageService.getObject(x.key);if(raw==null)throw Error('原始消息对象不可读');return JSON.parse(raw)}));for(const m of batch){if(m.role==='user')user++;if(m.role==='assistant')assistant++}}
  const hasTask=Object.values(r.text_fields||{}).some(v=>v!=null&&String(v).trim()!=='')||Object.keys(r.artifacts||{}).length>0||uploads.some(x=>!x.key.includes('/chat/')&&/\.(jpg|jpeg|png|webp)$/i.test(x.key));
+ // W9 uses its own append-only workshop module storage, not ordinary record.json.
+ const workshopPrefix='participants/'+id+'/sessions/W9/workshop-v1/';
+ const workshopKeys=workshopObjects.map(x=>String(x.key).slice(workshopPrefix.length));
+ const workshopRecords=workshopKeys.filter(k=>/^(?:portfolio|review|vote|improve|reflection|assessment|final|practice)\/[^/]+\.json$/.test(k)||/^images\/(?:design|work)\/[^/]+\.json$/.test(k)).length;
  const status=liveStatusFrom(r,c,live);
- const has=!!(r.started_at||r.saved_at||r.submitted_at||hasTask||files.length||c?.user_turn_count||c?.assistant_turn_count);
+ const has=!!(r.started_at||r.saved_at||r.submitted_at||hasTask||workshopRecords||files.length||c?.user_turn_count||c?.assistant_turn_count);
  const mismatch=Number(c?.user_turn_count||0)>user||Number(c?.assistant_turn_count||0)>assistant;
- return {participant_id:id,active_session_id:sid,started:!!r.started_at,submitted:!!r.submitted_at,ai_used:user>0,user_turn_count:mismatch?null:user,assistant_turn_count:mismatch?null:assistant,raw_message_count:files.length,live_status:status==='not_started'?(has?'saved_record':'no_record'):status,record_found:has,record_checked:true,count_mismatch:mismatch,task_field_label:c?.last_task_field_label||live?.task_field_label||'',last_student_message_preview:c?.last_student_message_preview||''};
+ return {participant_id:id,active_session_id:sid,started:!!r.started_at,submitted:!!r.submitted_at,ai_used:user>0,user_turn_count:mismatch?null:user,assistant_turn_count:mismatch?null:assistant,raw_message_count:files.length,workshop_record_count:workshopRecords,live_status:status==='not_started'?(has?'saved_record':'no_record'):status,record_found:has,record_checked:true,count_mismatch:mismatch,task_field_label:c?.last_task_field_label||live?.task_field_label||'',last_student_message_preview:c?.last_student_message_preview||''};
 }
 router.get('/live-record-check/:sid',requireAdmin,async(req,res)=>{
  try{const sid=String(req.params.sid).toUpperCase(),start=Number(req.query.start||0);

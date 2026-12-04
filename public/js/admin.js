@@ -107,7 +107,7 @@ async function loadSettings() {
   settings = await api('/settings');
   if(!Array.isArray(settings.sessions)||!settings.active_session_id)throw new Error('后台未返回有效课次设置。请确认当前 Pages 部署包含云函数及完整配置，不能把空数据当作正常设置。');
   sessions = settings.sessions;
-  const selector=document.getElementById('liveSessionSelect');if(selector){const prev=liveViewSid;const available=sessions.filter(s=>!s.hidden_from_platform&&s.id!=='W13').sort((a,b)=>(a.actual_lesson||a.order)-(b.actual_lesson||b.order));selector.innerHTML='<option value="">当前课堂</option>'+available.map(s=>`<option value="${esc(s.id)}">${esc(s.archived?'旧课次 '+s.id:'第'+(s.actual_lesson||s.order)+'节')} · ${esc(s.title)}</option>`).join('');selector.value=available.some(s=>s.id===prev)?prev:'';liveViewSid=selector.value;}
+  const selector=document.getElementById('liveSessionSelect');if(selector){const prev=liveViewSid;const available=sessions.filter(s=>!s.hidden_from_platform&&s.id!=='W13').sort((a,b)=>(a.actual_lesson||a.order)-(b.actual_lesson||b.order));const active=available.find(s=>s.id===settings.active_session_id);selector.innerHTML='<option value="">当前课堂'+(active?' · 第'+(active.actual_lesson||active.order)+'节':'')+'</option>'+available.map(s=>`<option value="${esc(s.id)}">${esc(s.archived?'旧课次 '+s.id:'第'+(s.actual_lesson||s.order)+'节')} · ${esc(s.title)}</option>`).join('');selector.value=available.some(s=>s.id===prev)?prev:'';liveViewSid=selector.value;}
   const f = document.getElementById('settingsForm');
   const activeOptions=sessions.filter(s=>!s.hidden_from_platform&&(!s.archived||s.id===settings.active_session_id)).sort((a,b)=>(a.actual_lesson||a.order)-(b.actual_lesson||b.order));
   f.active_session_id.innerHTML = activeOptions.map(s => `<option value="${s.id}">${s.actual_lesson?'第'+s.actual_lesson+'节':'历史课次'} · ${esc(s.title)}（${s.id}）</option>`).join('');
@@ -380,7 +380,7 @@ function renderLiveParticipantList(){
     const gradeText=x.is_test?'测试账号':`${esc(x.grade||'—')}年级`;
     const testBadge=x.is_test?' <span class="badge test-badge">测试</span>':'';
     const preview=x.last_student_message_preview?`<div class="live-preview">${esc(x.last_student_message_preview)}</div>`:'';
-    return `<button class="live-student ${x.is_test?'test-account ':''}${liveSelectedParticipantId===x.participant_id?'selected':''}" data-id="${x.participant_id}" type="button"><div class="live-student-top"><strong>${x.participant_id}${testBadge}</strong><span class="live-status ${cls}">${label}</span></div><div class="live-student-meta"><span>${gradeText}</span><span>${x.read_error?'读取失败':(x.user_turn_count==null?'消息待核对':`${x.user_turn_count}条提问`)}</span><span>${x.task_field_label?esc(x.task_field_label):'—'}</span></div>${preview}</button>`;
+    return `<button class="live-student ${x.is_test?'test-account ':''}${liveSelectedParticipantId===x.participant_id?'selected':''}" data-id="${x.participant_id}" type="button"><div class="live-student-top"><strong>${x.participant_id}${testBadge}</strong><span class="live-status ${cls}">${label}</span></div><div class="live-student-meta"><span>${gradeText}</span><span>${x.read_error?'读取失败':(x.user_turn_count==null?'消息待核对':`${x.user_turn_count}条提问`)}</span><span>${x.task_field_label?esc(x.task_field_label):x.workshop_record_count?'专项记录 '+x.workshop_record_count+' 条':'—'}</span></div>${preview}</button>`;
   }).join('') || '<div class="small">暂无学生</div>');
   box.scrollTop=oldScroll;
   box.querySelectorAll('.live-student').forEach(btn=>btn.onclick=()=>selectLiveParticipant(btn.dataset.id));
@@ -519,7 +519,7 @@ function scheduleLiveTimer(){
 }
 function startLiveTimer(){
   if(liveTimer) clearTimeout(liveTimer);
-  if(settings?.active_session_id==='W9'){liveAutoRefresh=false;const toggle=document.getElementById('liveToggle');if(toggle)toggle.textContent='继续自动刷新';setLiveRefreshState('自动刷新已暂停');refreshLiveMonitor({force:true});return;}
+  if(settings?.active_session_id==='W9'){liveAutoRefresh=false;const toggle=document.getElementById('liveToggle');if(toggle)toggle.textContent='继续自动刷新';setLiveRefreshState('自动刷新已暂停');document.getElementById('wsProgress')?.click();return;}
   refreshLiveMonitor().finally(scheduleLiveTimer);
 }
 
