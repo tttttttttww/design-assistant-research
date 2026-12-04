@@ -17,13 +17,13 @@ const error=(s,status=400)=>Object.assign(Error(s),{status});
 async function strictMessages(prefix){const keys=await storage.listObjects(prefix+'chat/messages/');const rows=[];for(let i=0;i<keys.length;i+=5){const part=await Promise.all(keys.slice(i,i+5).map(async k=>{const raw=await storage.getObject(k.key);if(!raw)throw Error('Message object missing after listing');return JSON.parse(raw)}));rows.push(...part)}return rows.sort((a,b)=>Number(a.message_index||0)-Number(b.message_index||0))}
 async function readOne(id,s,detail=false){
  const prefix='participants/'+id+'/sessions/'+s.id+'/';
- const [raw,messages,chat,versions]=await Promise.all([storage.getObject(prefix+'record.json'),strictMessages(prefix),research.getChatSession(id,s.id),research.getArtifactVersions(id,s.id)]);
+ const [raw,messages,chat,workResult]=await Promise.all([storage.getObject(prefix+'record.json'),strictMessages(prefix),research.getChatSession(id,s.id),Promise.resolve().then(()=>research.getArtifactVersions(id,s.id)).then(value=>({value})).catch(()=>({error:true,value:{}}))]);const versions=workResult.value;
  const record=raw?JSON.parse(raw):{};
  const list=Object.entries(versions).flatMap(([key,vs])=>vs.map(v=>({...v,artifact_key:key})));
  const out=summarize({...record,user_turn_count:Math.max(Number(record.user_turn_count||0),Number(chat?.user_turn_count||0))},messages,s,!!raw,list);
  if(chat&&Number(chat.assistant_turn_count||0)>Number(out.assistant||0))out.mismatch=true;
  if(out.mismatch)out.status='partial';
- const result={id,sid:s.id,title:s.title,...out};
+ const result={id,sid:s.id,title:s.title,...out};if(workResult.error){result.artifacts=null;result.artifact_read_error=true;}
  if(detail){const labels=Object.fromEntries((s.fields||[]).map(f=>[f.key,f.label]));result.fields=Object.entries(record.text_fields||{}).map(([key,value])=>({label:labels[key]||key,value}));result.works=list.map(v=>({label:(s.artifacts||[]).find(a=>a.key===v.artifact_key)?.label||v.artifact_key,version:v.original_order_unknown?null:v.version_no??null,unknown:!!v.original_order_unknown,kind:v.kind||'',note:v.change_note||'',source:v.change_source||''}));result.recent=messages.slice(-4).map(m=>({role:m.role,content:m.content,at:m.created_at}));}
  return result;
 }
