@@ -2187,6 +2187,59 @@ if(EXHIBIT_LESSON8){
   EXHIBIT_LESSON8.prompt_context='第8节按真实进度上传图纸及作品版本，完成后填写五步简介并发布供互评；互评后单独记录AI建议处理；允许未完成学生先保存；A/B不同求助支持保持原有协议，三轮完成门槛只适用于最终提交。';
 }
 
+// W11–12: new near-transfer task, not the school presentation. Keep storage IDs.
+const READING_CONSTRAINTS=['支撑书本并保持打开','装置稳定，不妨碍阅读和基本翻页','便于记录笔记，合理利用桌面空间','仅使用教师提供的有限材料'];
+const READING_TASK='为手部活动不便、难以长时间扶书的学生设计桌面辅助阅读装置';
+const reading11=SESSIONS.find(s=>s.id==='W11');
+const reading12=SESSIONS.find(s=>s.id==='W12');
+Object.assign(reading11,{
+ title:'辅助阅读装置：需求分析与方案设计',subtitle:'理解需求、设计图纸、制作初始原型',student_label:'第11课 · 辅助阅读装置设计',
+ phase:'transfer',research_role:'transfer',ai_mode:'free',ai_use_required_once:false,
+ brief:['有些同学手部活动不便，难以长时间扶住打开的书。阅读、翻页和记录笔记时，他们可能遇到困难。','请为他们设计一款桌面辅助阅读装置，先完成设计图，再尝试制作初始原型。'],
+ requirements:READING_CONSTRAINTS,
+ fields:[
+  field('reading11_need','使用者需要解决的问题',{placeholder:'描述阅读时遇到的困难。'}),
+  field('reading11_plan','我的设计方案',{placeholder:'说明装置结构、材料和使用方式。'}),
+  field('reading11_progress','实际制作进度',{placeholder:'已经完成什么？还有哪些未完成？',required:false})
+ ],
+ artifacts:[
+  artifact('reading11_design','初始设计图',{version_book:true,book_item_label:'设计图'}),
+  artifact('reading11_prototype','初始原型照片',{required:false,version_book:true,book_item_label:'原型',helper:'有实际原型后再上传。'}),
+  artifact('reading11_progress_photo','制作过程照片',{required:false,progress_only:true})
+ ],
+ ai_instruction:'按实际需要使用AI，也可以独立完成。',
+ prompt_context:'第11课辅助阅读装置近迁移任务；两组均使用普通AI，无专门求助支架。',
+ ai_public_context:{task:READING_TASK,stage:'需求分析、方案构思、绘制图纸及初始制作',public_constraints:READING_CONSTRAINTS},
+});
+delete reading11.carry_from;
+Object.assign(reading12,{
+ title:'辅助阅读装置：制作、测试与迭代',subtitle:'完成原型，依据实际测试决定修改或保留方案',student_label:'第12课 · 辅助阅读装置测试与迭代',
+ phase:'transfer',research_role:'transfer',ai_mode:'free',ai_use_required_once:false,carry_from:'W11',
+ brief:['继续完成上一节课的辅助阅读装置。按教师统一说明的条件进行实际测试。','观察书本是否保持打开、是否稳定，以及阅读、翻页和记录笔记是否受到妨碍。根据测试结果修改或保留方案。'],
+ requirements:READING_CONSTRAINTS,
+ fields:[
+  field('reading12_test','实际测试过程与结果',{placeholder:'记录实际测试条件、观察结果；尚未完成请如实说明。'}),
+  field('reading12_decision','修改或保留方案的决定',{placeholder:'说明实际改动或不修改的理由。'}),
+  field('reading12_final','最终作品说明',{placeholder:'说明目前的结构、功能及仍存在的限制。'})
+ ],
+ artifacts:[
+  artifact('reading12_design','修改后的设计图（如有）',{required:false,version_book:true,book_item_label:'设计图'}),
+  artifact('reading12_prototype','本节实际原型照片',{version_book:true,book_item_label:'原型'}),
+  artifact('reading12_test_photo','测试过程照片',{required:false,progress_only:true})
+ ],
+ version_predecessors_by_artifact:{reading12_design:[{sid:'W11',artifact_key:'reading11_design'}],reading12_prototype:[{sid:'W11',artifact_key:'reading11_prototype'}]},
+ ai_instruction:'按实际需要使用AI，也可以独立完成。',
+ prompt_context:'第12课辅助阅读装置近迁移任务；两组均使用普通AI，无专门求助支架。',
+ ai_public_context:{task:READING_TASK,stage:'制作、测试评价、修改迭代与提交成果',public_constraints:READING_CONSTRAINTS},
+});
+for(const s of [reading11,reading12]){
+ delete s.task_flow;delete s.condition_protocol;delete s.require_questionnaire_before_task;delete s.questionnaire_after_submit;
+ s.ai_context_revision='reading-transfer-v1';
+ delete INTERVENTION_ORIENTATION[s.id];
+}
+const presentationArchive=SESSIONS.find(s=>s.id==='W13');
+if(presentationArchive){presentationArchive.archived=true;presentationArchive.hidden_from_platform=true;}
+
 // Correct actual teaching order; preserve original IDs and original date metadata for audit.
 SESSIONS.sort((a,b)=>Number(a.order)-Number(b.order));
 export function getSessionConfig(id) { return SESSIONS.find(s => s.id === id) || null; }

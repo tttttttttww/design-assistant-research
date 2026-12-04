@@ -105,7 +105,7 @@ async function loadSettings() {
   if(!Array.isArray(settings.sessions)||!settings.active_session_id)throw new Error('后台未返回有效课次设置。请确认当前 Pages 部署包含云函数及完整配置，不能把空数据当作正常设置。');
   sessions = settings.sessions;
   const f = document.getElementById('settingsForm');
-  const activeOptions=sessions.filter(s=>!s.archived||s.id===settings.active_session_id).sort((a,b)=>(a.actual_lesson||a.order)-(b.actual_lesson||b.order));
+  const activeOptions=sessions.filter(s=>!s.hidden_from_platform&&(!s.archived||s.id===settings.active_session_id)).sort((a,b)=>(a.actual_lesson||a.order)-(b.actual_lesson||b.order));
   f.active_session_id.innerHTML = activeOptions.map(s => `<option value="${s.id}">${s.actual_lesson?'第'+s.actual_lesson+'节':'历史课次'} · ${esc(s.title)}（${s.id}）</option>`).join('');
   f.active_session_id.value = settings.active_session_id;
   f.session_open.checked = Boolean(settings.session_open);
@@ -607,7 +607,7 @@ async function detail(id, scroll = false) {
   if (scroll) detailBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
   try {
     const d = await api(`/participant/${id}`);
-    const sessionHtml = sessions.map(s => {
+    const sessionHtml = sessions.filter(s=>!s.hidden_from_platform).map(s => {
       const x = d.sessions?.[s.id] || { record: {}, chat_session: null, chat_messages: [], events: [], revisions: [] };
       const r = x.record || {};
       const arts = Object.entries(x.artifact_versions||r.artifact_versions||{}).flatMap(([key,versions])=>(Array.isArray(versions)?versions:[versions]).map(v=>[key,v]));
@@ -691,7 +691,7 @@ installSafeExports();
 // v11.47 - read-only measures and separate researcher human coding.
 const researchSessionSelect=document.getElementById('measureSession');
 if(researchSessionSelect){
-  researchSessionSelect.innerHTML=Array.from({length:13},(_,i)=>`<option value="W${i+1}">W${i+1}</option>`).join('');
+  researchSessionSelect.innerHTML=Array.from({length:12},(_,i)=>`<option value="W${i+1}">W${i+1}</option>`).join('');
   researchSessionSelect.value='W5';
 }
 const measureStatus=document.getElementById('measureStatus');

@@ -12,7 +12,7 @@ const wrap=fn=>async(req,res)=>{try{await fn(req,res)}catch(e){console.error('ev
 function context(req,res){const id=normalizeParticipantId(req.params.id),sid=String(req.params.sid||'').toUpperCase(),config=getSessionConfig(sid);if(!validateParticipantId(id)||!config){res.status(400).json({error:'编号或课次无效'});return null}return {id,sid,config}}
 function validImage(p,id,sid){if(typeof p!=='string'||p.split('/').some(x=>!x||x==='.'||x==='..')||!/\.(png|jpg|jpeg|webp)$/i.test(p))return false;return p.startsWith('uploads/'+id+'/'+sid+'/')||p.startsWith('participants/'+id+'/sessions/'+sid+'/workshop-v1/files/')}
 const imageUrl=(id,sid,p)=>'/express/api/admin/evidence-studio/'+id+'/'+sid+'/image?key='+encodeURIComponent(p);
-router.get('/evidence-studio/catalog',wrap(async(req,res)=>res.json({sessions:SESSIONS.map(s=>({id:s.id,title:s.title,actual_lesson:s.actual_lesson??s.order,archived:!!s.archived}))})));
+router.get('/evidence-studio/catalog',wrap(async(req,res)=>res.json({sessions:SESSIONS.filter(s=>!s.hidden_from_platform).map(s=>({id:s.id,title:s.title,actual_lesson:s.actual_lesson??s.order,archived:!!s.archived}))})));
 // Read a small batch of the class gallery. Do not fetch chat logs or modify records.
 router.get('/evidence-studio/class-works/:sid',wrap(async(req,res)=>{
 const sid=String(req.params.sid||'').toUpperCase(),config=getSessionConfig(sid),start=Number(req.query.start||0);

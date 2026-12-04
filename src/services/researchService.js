@@ -65,6 +65,7 @@ class ResearchService {
 
   async saveSettings(input = {}) {
     const current = await this.getSettings();
+    if(getSessionConfig(input.active_session_id)?.hidden_from_platform)throw Object.assign(new Error('该课次已不在教学平台中开放。'),{status:400});
     const active = getSessionConfig(input.active_session_id) ? input.active_session_id : current.active_session_id;
     const locked = new Set(Array.isArray(current.locked_session_ids) ? current.locked_session_ids : []);
     if (input.active_session_locked != null) {
@@ -90,6 +91,7 @@ class ResearchService {
   }
 
   async assertSessionWritable(sid) {
+    if(getSessionConfig(sid)?.hidden_from_platform)throw Object.assign(new Error('该课次不在平台中开放。'),{status:409});
     if (await this.isSessionLocked(sid)) throw Object.assign(new Error('老师已结束并锁定本阶段，不能再修改。'), { status: 409 });
     return true;
   }
@@ -1220,6 +1222,7 @@ class ResearchService {
     const p = await this.getParticipant(id);
     const config = getSessionConfig(sid);
     const variant = await this.effectiveVariantFor(id,sid,p);
+    const desiredPromptVersion=(variant==='supported'?PROMPT_VERSION_SUPPORTED:PROMPT_VERSION_FREE)+(config?.ai_context_revision?':'+config.ai_context_revision:'');
     if (variant === 'none') throw Object.assign(new Error('本节课没有AI助手。'), { status: 409 });
     if (variant === 'unassigned') throw Object.assign(new Error('本节内容还在准备中，请稍等老师完成课堂设置。'), { status: 409 });
     let s = await this.getChatSession(id, sid);
@@ -1229,7 +1232,7 @@ class ResearchService {
         ai_variant: variant, bot_id: '', model: '', conversation_id: '',
         started_at: null, ended_at: null, locked: false,
         user_turn_count: 0, assistant_turn_count: 0,
-        prompt_version: variant === 'supported' ? PROMPT_VERSION_SUPPORTED : PROMPT_VERSION_FREE,
+        prompt_version: desiredPromptVersion,
       };
       await storageService.putObject(cKey(id, sid), JSON.stringify(s));
     } else if (s.ai_variant !== variant) {
@@ -1242,11 +1245,11 @@ class ResearchService {
       s.ended_at = null;
       s.processing = false;
       s.processing_interaction_id = '';
-      s.prompt_version = variant === 'supported' ? PROMPT_VERSION_SUPPORTED : PROMPT_VERSION_FREE;
+      s.prompt_version = desiredPromptVersion;
       await storageService.putObject(cKey(id, sid), JSON.stringify(s));
       await this.appendEvent(id, sid, 'ai_condition_reconciled', { ai_variant: variant });
     } else {
-      const desiredPromptVersion = variant === 'supported' ? PROMPT_VERSION_SUPPORTED : PROMPT_VERSION_FREE;
+      
       if (s.prompt_version !== desiredPromptVersion) {
         const previousPromptVersion = s.prompt_version || '';
         // 上下文协议发生改变时，旧 Coze conversation 里可能已经保留了此前注入的任务背景。
@@ -1437,6 +1440,7 @@ class ResearchService {
   async currentState(id) {
     const settings = await this.getSettings();
     const session = getSessionConfig(settings.active_session_id);
+    if(session?.hidden_from_platform)throw Object.assign(new Error('请等待教师开放教学课次。'),{status:409});
     const session_locked = Array.isArray(settings.locked_session_ids) && settings.locked_session_ids.includes(session.id);
     const participant = await this.getParticipant(id);
     const questionnaire = {

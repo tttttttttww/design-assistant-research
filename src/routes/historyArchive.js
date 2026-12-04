@@ -43,7 +43,7 @@ function parse(file,p,scheme){
  return {kind,rows:rows.map(x=>({...x,suggestion:classify(p,x.row,scheme)}))};
 }
 const guard=(req,res,next)=>req.get('X-History-Archive')==='1'?next():res.status(403).json({error:'请求校验失败'});
-router.get('/history-archive/catalog',wrap(async(req,res)=>res.json({sessions:SESSIONS.filter(s=>sidToActual(s.id)).map(s=>({sid:s.id,lesson:sidToActual(s.id),title:s.title})).sort((a,b)=>a.lesson-b.lesson),types:TYPE_LABELS})));
+router.get('/history-archive/catalog',wrap(async(req,res)=>res.json({sessions:SESSIONS.filter(s=>!s.hidden_from_platform&&sidToActual(s.id)).map(s=>({sid:s.id,lesson:sidToActual(s.id),title:s.title})).sort((a,b)=>a.lesson-b.lesson),types:TYPE_LABELS})));
 router.post('/history-archive/preview',guard,upload.single('file'),wrap(async(req,res)=>{const x=parse(req.file,req.body.path,req.body.scheme);res.json({hash:hash(req.file.buffer),kind:x.kind,rows:x.rows.map(z=>({key:z.key,...z.suggestion,excerpt:JSON.stringify(z.row).slice(0,260)}))})}));
 router.post('/history-archive/commit',guard,upload.single('file'),wrap(async(req,res)=>{
  if(req.body.confirm!=='CONFIRMED')throw err('尚未确认');

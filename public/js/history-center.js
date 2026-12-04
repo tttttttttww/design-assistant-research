@@ -37,13 +37,13 @@ $('cancel').onclick=()=>{stop=true;text('status','当前请求完成后停止后
 $('commit').onclick=async()=>{if(busy)return;const batch=files.filter(readyFile);if(!batch.length)return;if(!confirm('确认将 '+batch.length+' 个已匹配文件写入独立历史资料库？不会覆盖原平台记录。'))return;busy=true;stop=false;$('scan').disabled=true;$('cancel').disabled=false;summary();let n=0,d=0;try{for(const f of batch){if(stop)break;try{let offset=0;f.saveError='';while(offset!==null){if(stop)break;const x=await api('/commit',form(f,{confirm:'CONFIRMED',hash:f.hash,start:String(offset),choices:JSON.stringify(f.rows.slice(offset,offset+25).map(({key,id,sid,type})=>({key,id,sid,type})))},offset===0));n+=x.added;d+=x.duplicates;offset=x.next;text('status','已新增 '+n+' 条 · 重复跳过 '+d+' 条 · '+f.path)}f.saved=offset===null;indexSid='';if(!f.saved)f.saveError='已停止，重试时会跳过已归档记录'}catch(e){f.saveError=e.message}text('status','已新增 '+n+' 条 · 重复跳过 '+d+' 条');summary()}text('status','导入结束：新增 '+n+' 条、重复 '+d+' 条。待确认或失败资料未归档。')}finally{busy=false;$('scan').disabled=false;$('cancel').disabled=true;renderFiles()}};
 $('plan').onclick=()=>{const b=new Blob([JSON.stringify({scheme,files:files.map(f=>({path:f.path,hash:f.hash,error:f.error,saved:f.saved,rows:f.rows?.map(({key,id,sid,type,reason,confirmed})=>({key,id,sid,type,reason,confirmed}))}))},null,2)],{type:'application/json'});const u=URL.createObjectURL(b),a=el('a');a.href=u;a.download='history-archive-plan.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
 const states={lesson:{rows:[],next:null,filter:'all',seq:0,sid:''},student:{rows:[],next:null,filter:'all',seq:0,sid:''}};
-function titleFor(sid){const s=catalog.sessions.find(x=>x.sid===sid);return s?(sid==='W13'?'第13课 · 校级成果展示（非教学课）':'第'+s.lesson+'课 · '+s.title.replace(/^第\d+节[：:]\s*/,'')):sid}
+function titleFor(sid){const s=catalog.sessions.find(x=>x.sid===sid);return s?('第'+s.lesson+'课 · '+s.title.replace(/^第\d+节[：:]\s*/,'')):sid}
 // Presentation grouping only. Original session IDs and records remain unchanged.
 const projects=[
  {key:'lunch',title:'学校午餐体验设计',range:'第1课',desc:'从使用者体验出发发现问题、构思改进方案。',sids:['W2']},
  {key:'chair',title:'椅子快速设计挑战',range:'第2课',desc:'根据使用需求独立构思与表达设计方案。',sids:['W1']},
  {key:'device',title:'辅助绘画装置设计',range:'第3—10课 · 主项目',desc:'理解需求、方案构思、图纸设计、原型制作、测试评价与迭代。',sids:['W3','W4','W5','W6','W7','W8','W9','W10']},
- {key:'presentation',title:'成果讲解与展示设计',range:'第11—12课',desc:'讲解方案设计、排练与优化；第13课校级展示为附属成果。',sids:['W11','W12','W13']}
+ {key:'reading',title:'辅助阅读装置设计',range:'第11—12课',desc:'方案设计、制作、测试与迭代。',sids:['W11','W12']}
 ];
 function projectFor(sid){return projects.find(p=>p.sids.includes(sid))}
 function projectOptions(node){node.replaceChildren();for(const p of projects){const g=el('optgroup');g.label=p.title;for(const sid of p.sids){const s=catalog.sessions.find(x=>x.sid===sid);if(!s)continue;const o=el('option','',titleFor(sid));o.value=sid;g.append(o)}if(g.children.length)node.append(g)}}
