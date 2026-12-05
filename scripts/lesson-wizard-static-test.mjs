@@ -39,9 +39,10 @@ for(const n of [6,7,9,10]){
   assert.ok(!html.includes('关联上一课作品')&&!html.includes('关联一条AI回复'),'去除技术性无效表单');
   if(page===0){if(n===7){assert.ok(html.includes('上传上节课的设计图纸'),'第七节必须提供明确的上节图纸上传入口');assert.ok(html.includes('data-artifact="l07_design_version"'),'第七节须有真实文件上传控件');assert.ok(!html.includes('查看上节已保存的成果')&&!html.includes('unrelated-ai-chat-photo.png')&&!html.includes('unrelated-gloves.png'),'不能混入上一课其他图片');}else assert.ok(html.includes('看'),'其他课次仍查看既有成果');}
   if(page===1)assert.equal((html.match(/data-field="l\d+_check[123]"/g)||[]).length,3,'自检选项只能出现一次');
-  if(page===2&&n!==7)assert.ok(html.includes('data-w8-exchange-count="task1"'),'本页应计数当前对话');
-  if(page===3&&n!==7)assert.ok(html.includes('data-w8-exchange-count="task2"'),'其他课次仍在当前阶段显示对话轮次');
-  if(page===4)assert.ok(html.includes('id="lessonReview"'),'回顾只在结束页面显示');
+  if(page===2&&n!==7&&n!==10)assert.ok(html.includes('data-w8-exchange-count="task1"'),'本页应计数当前对话');
+  if(page===3&&n!==7&&n!==10)assert.ok(html.includes('data-w8-exchange-count="task2"'),'其他课次仍在当前阶段显示对话轮次');
+  if(page===4&&n!==10)assert.ok(html.includes('id="lessonReview"'),'回顾只在结束页面显示');
+  if(n===10){assert.ok(!html.includes('data-w8-exchange-count'),'第10节不设对话轮数门槛');if(page===4){assert.ok(html.includes('成果确认')&&html.includes('已完成历史回顾后'));assert.ok(!html.includes('id="lessonReview"'),'第10节使用独立历史回顾，不重复填写');}}
   if(n===7 && page===2){assert.ok(html.includes('data-artifact="l07_design_version"'),'第7节图纸可自由上传');assert.ok(html.includes('图纸已满意'),'无需改图可继续制作');assert.ok(html.includes('改了哪里？')&&html.includes('选择修改后的图纸照片'),'第7节要直接显示修改说明与上传入口');assert.ok(!html.includes('这次主要参考什么？')&&!html.includes('AI建议最后怎样处理？'),'图纸迭代不可有冗余选择题');assert.equal((html.match(/data-artifact="l07_design_version"/g)||[]).length,1,'仅保留一个图纸上传入口');}
   if(n===7 && page===3){
     assert.ok(html.includes('原型迭代'),'第7节原型界面标题');

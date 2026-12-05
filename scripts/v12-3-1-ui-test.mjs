@@ -45,9 +45,21 @@ for(let n=6;n<=10;n++){
   if(n>7)assert.ok(b2.includes('求助提示'),'scaffold group must see context-bound exemplar');
   if(n===7){assert.ok(b2.includes('改了哪里？')&&a2.includes('改了哪里？'),'双方都能用相同简洁的图纸上传界面');assert.ok(!b2.includes('这次主要参考什么？'),'图纸迭代只填写修改内容');}
   const a4=makePage(s,'free',4),b4=makePage(s,'supported',4);
-  assert.ok(a4.includes('下课前记录任务进度'),'ordinary group gets neutral progress note');
-  assert.ok(!a4.includes('下课前回顾AI求助'),'ordinary group must not get help reflection');
-  assert.ok(b4.includes('下课前回顾AI求助'),'scaffold group gets help reflection');
+  if(n===10){
+    for(const html of [a4,b4]){
+      assert.ok(html.includes('成果确认'),'W10 ends with authentic work confirmation');
+      assert.ok(html.includes('已完成历史回顾后'),'W10 uses the dedicated historical review task');
+      assert.ok(!html.includes('下课前回顾AI求助')&&!html.includes('回顾控件'),'W10 must not repeat same-day review');
+      assert.ok(!html.includes('data-w8-exchange-count'),'W10 has no compulsory exchange counter');
+    }
+    assert.ok(!a2.includes('data-w8-exchange-count')&&!b2.includes('data-w8-exchange-count'));
+    assert.deepEqual(s.task_flow.steps.map(x=>x.min_ai_exchanges),[0,0]);
+    assert.ok(task.includes('historyReviewCard')&&task.includes('/design-review/status'));
+  }else{
+    assert.ok(a4.includes('下课前记录任务进度'),'ordinary group gets neutral progress note');
+    assert.ok(!a4.includes('下课前回顾AI求助'),'ordinary group must not get help reflection');
+    assert.ok(b4.includes('下课前回顾AI求助'),'scaffold group gets help reflection');
+  }
 }
 assert.ok(task.includes("state.ai_variant==='supported'?supportCardHtml():''"),'scaffold tips guarded by actual AI variant');
 assert.ok(task.includes("neutral?'记录今天的任务进度'"),'neutral reflection header must be distinct');
