@@ -3,7 +3,7 @@ import {storageService as storage} from '../services/storageService.js';
 import {researchService as research} from '../services/researchService.js';
 import {isAllowedParticipant,normalizeParticipantId} from '../utils/validators.js';
 import {requireAdmin} from '../middleware/auth.js';
-import {validAnswers,emptyReasons} from '../../public/js/design-review-model.js';
+import {validV2,REVIEW_SCHEMA,OVERALL_ID} from '../../public/js/design-review-model.js';
 
 const sessions=['W3','W4','W5','W6','W7','W8','W9'];
 const ids=Array.from({length:30},(_,i)=>'S'+String(i+1).padStart(2,'0'));
@@ -77,18 +77,19 @@ async function records(id){
 const latest=rows=>Object.fromEntries(rows.map(x=>[x.record_id,x]));
 const rewriteAllowed=async id=>await research.effectiveVariantFor(id,'W10')==='supported';
 const rewrites=async id=>latest((await readRows(root(id)+'/rewrites/')).sort((a,b)=>String(a.saved_at).localeCompare(String(b.saved_at))));
-function completeReview(b,answers){return b.items.length?b.items.every(x=>Boolean(answers[x.record_id])):Boolean(answers.no_history)}
+const currentAnswers=rows=>latest(rows.filter(x=>String(x.schema_version)===REVIEW_SCHEMA&&validV2(x.answers,x.record_id===OVERALL_ID)));
+function completeReview(b,answers){return b.items.every(x=>Boolean(answers[x.record_id]))&&Boolean(answers[OVERALL_ID])}
 export async function reviewProgress(id){
- const b=await bank(id),answers=latest(await records(id)),allow=await rewriteAllowed(id),revisions=allow?await rewrites(id):{};
+ const b=await bank(id),answers=currentAnswers(await records(id)),allow=await rewriteAllowed(id),revisions=allow?await rewrites(id):{};
  const survey_complete=completeReview(b,answers),rewrite_complete=!allow||!b.items.length||b.items.some(x=>Boolean(revisions[x.record_id]));
- return {survey_complete,rewrite_complete,complete:survey_complete&&rewrite_complete,total:b.items.length,answered:b.items.filter(x=>answers[x.record_id]).length,rewrite_allowed:allow,coverage:b.coverage};
+ return {survey_complete,rewrite_complete,complete:survey_complete&&rewrite_complete,total:b.items.length,answered:b.items.filter(x=>answers[x.record_id]).length,overall_complete:!!answers[OVERALL_ID],rewrite_allowed:allow,coverage:b.coverage};
 }
 export function installDesignReview(router){
- router.get('/design-review',handle(async req=>{const id=await student(req);const b=await bank(id);const allow=await rewriteAllowed(id);return {...b,answers:latest(await records(id)),rewrite_allowed:allow,rewrites:allow?await rewrites(id):{}};}));
+ router.get('/design-review',handle(async req=>{const id=await student(req);const b=await bank(id);const allow=await rewriteAllowed(id);return {...b,review_schema:REVIEW_SCHEMA,answers:currentAnswers(await records(id)),rewrite_allowed:allow,rewrites:allow?await rewrites(id):{}};}));
  router.get('/design-review/status',handle(async req=>reviewProgress(await student(req))));
  router.post('/design-review/rewrite',handle(async req=>{
  const id=await student(req,true);if(!await rewriteAllowed(id))throw fail('本活动未开放',403);
- const b=await bank(id);if(!completeReview(b,latest(await records(id))))throw fail('请先完成共同回顾',409);
+ const b=await bank(id);if(!completeReview(b,currentAnswers(await records(id))))throw fail('请先完成共同回顾',409);
  const item=b.items.find(x=>x.record_id===req.body?.record_id),decision=String(req.body?.decision||''),revision=String(req.body?.revision||'').trim(),reason=String(req.body?.reason||'').trim(),op=String(req.body?.operation_id||'');
  if(!item||!['keep','revise'].includes(decision)||decision==='revise'&&(!revision||revision===item.prompt||revision.length>2000)||!reason||reason.length>500||!/^[a-f0-9-]{36}$/i.test(op))throw fail('请完成提问回顾及理由；重新表达时需要实际修改提问。');
  const key=root(id)+'/rewrites/'+op+'.json',old=await read(key);if(old){if(old.record_id!==item.record_id||old.decision!==decision||old.revision!==(decision==='revise'?revision:'')||old.reason!==reason)throw fail('保存编号冲突',409);return old}
@@ -96,14 +97,17 @@ export function installDesignReview(router){
  }));
  router.post('/design-review',handle(async req=>{
   const id=await student(req,true),b=await bank(id),record_id=String(req.body?.record_id||''),answers=req.body?.answers;
-  const item=b.items.find(x=>x.record_id===record_id),empty=record_id==='no_history'&&!b.items.length;
-  if(!item&&!empty)throw fail('记录不属于当前学生，请刷新。');
-  if(empty?(!Number.isInteger(answers?.reason)||answers.reason<0||answers.reason>=emptyReasons.length||Object.keys(answers).length!==1):!validAnswers(answers))throw fail('请完成当前记录的选项。');
+  const item=b.items.find(x=>x.record_id===record_id),overall=record_id===OVERALL_ID;
+  if(!item&&!overall)throw fail('记录不属于当前学生，请刷新。');
+  if(String(req.body?.schema_version)!==REVIEW_SCHEMA)throw fail('活动已更新，请重新打开回顾页面。',409);
+  if(!validV2(answers,overall))throw fail('请完成当前记录的选项。');
+  const currentAnswersCache=overall?currentAnswers(await records(id)):{};
+  if(overall&&!b.items.every(x=>!!currentAnswersCache[x.record_id]))throw fail('请先完成历史对话回顾。',409);
   const op=String(req.body?.operation_id||'');
   if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(op))throw fail('保存编号无效');
   const key=root(id)+'/answers/'+op+'.json',old=await read(key);
-  if(old){if(old.record_id!==record_id||JSON.stringify(old.answers)!==JSON.stringify(answers))throw fail('保存编号冲突，请刷新。',409);return old;}
-  return write(key,{participant_id:id,session_id:'W10',record_id,source_session_id:item?.source_session_id||null,user_message_id:item?.user_message_id||null,assistant_message_id:item?.assistant_message_id||null,answers,operation_id:op,saved_at:new Date().toISOString(),schema_version:'1',is_test:!ids.includes(id)});
+  if(old){if(String(old.schema_version)!==REVIEW_SCHEMA||old.record_id!==record_id||JSON.stringify(old.answers)!==JSON.stringify(answers))throw fail('保存编号冲突，请刷新。',409);return old;}
+  return write(key,{participant_id:id,session_id:'W10',record_id,source_session_id:item?.source_session_id||null,user_message_id:item?.user_message_id||null,assistant_message_id:item?.assistant_message_id||null,answers,operation_id:op,saved_at:new Date().toISOString(),schema_version:REVIEW_SCHEMA,skipped_fields:item&&answers.actions===undefined?['actions']:[],is_test:!ids.includes(id)});
  }));
  router.get('/design-review-admin/export',requireAdmin,handle(async req=>{
   const id=normalizeParticipantId(req.query?.participant_id);

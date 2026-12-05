@@ -15,7 +15,7 @@ export const reasons=[
  ['当时没有时间','问题已经解决','没有看懂','回复太复杂','当时不需要帮助','只是为了完成对话次数']
 ];
 export const emptyReasons=['没有需要询问AI的问题','通过自己尝试解决','询问老师或同学','没有使用AI','设备或网络问题','记不清了','其他原因'];
-export function question(key,a){const p=prompts.find(x=>x.key===key);if(key!=='reason')return p;const options=[...(reasons[a.decision]||[]),'其他原因','记不清了'];return {...p,options,exclusive:[options.length-1]};}
+export function question(key,a){if(key==='usage')return usageQuestion;if(key==='actions')return actionQuestion;if(key==='non_use')return overallQuestion;const p=prompts.find(x=>x.key===key);if(key!=='reason')return p;const options=[...(reasons[a.decision]||[]),'其他原因','记不清了'];return {...p,options,exclusive:[options.length-1]};}
 export function nextKey(key,a){if(key==='read'&&a.read>=2)return null;if(key==='decision'&&a.decision>=6)return null;return prompts[prompts.findIndex(x=>x.key===key)+1]?.key||null;}
 export function validAnswers(a){
  if(!a||typeof a!=='object'||Array.isArray(a))return false;
@@ -26,4 +26,20 @@ export function validAnswers(a){
   k=nextKey(k,a);
  }
  return Object.keys(a).every(k=>seen.includes(k));
+}
+
+export const REVIEW_SCHEMA='2';
+export const usageQuestion={key:'usage',title:'当时你最终是怎样使用这条回复的？',options:['直接按照建议做了','调整建议后使用了','只使用了其中一部分','帮助我理解问题或启发思路，但没有直接使用建议','准备尝试，但还没有做','考虑后决定不使用','看过，但没有进一步处理','没有提供我需要的帮助','没有阅读这条回复','记不清了']};
+export const actionQuestion={key:'actions',title:'当时你对这条回复做过哪些事情？',multi:true,options:['检查是否符合我的困难和设计要求','结合已有知识或经验判断','考虑材料、结构及制作条件','通过实际制作或测试进行检查','询问老师或同学','查找其他资料','继续询问AI','调整了自己的设计思路','修改了图纸或实物','用于完成测试、互评或其他任务','没有做过上述事情','记不清了'],exclusive:[10,11]};
+export const overallQuestion={key:'non_use',title:'之前设计绘画装置时，如果遇到困难却没有向AI提问，通常是什么原因？',multi:true,options:['我能自己想办法解决','我向老师寻求了帮助','我向同学寻求了帮助','我觉得实际动手尝试更有用','我觉得AI不能解决这个问题','我不知道该怎样向AI提问','我不太想使用AI','时间不够或设备使用不方便','有困难，但我没有继续解决','没有遇到这样的情况','记不清了','其他原因'],exclusive:[9,10]};
+export const OVERALL_ID='overall_non_use';
+// A reply that was read but did not provide needed help can still have been evaluated.
+export const skipActions=v=>v===8||v===9;
+export function validMulti(q,v){return Array.isArray(v)&&v.length>0&&new Set(v).size===v.length&&v.every(i=>Number.isInteger(i)&&i>=0&&i<q.options.length)&&!(v.length>1&&v.some(i=>q.exclusive?.includes(i)));}
+export function validV2(a,overall=false){
+ if(!a||typeof a!=='object'||Array.isArray(a))return false;
+ const keys=Object.keys(a);
+ if(overall)return keys.length===1&&validMulti(overallQuestion,a.non_use);
+ if(!Number.isInteger(a.usage)||a.usage<0||a.usage>=usageQuestion.options.length)return false;
+ return skipActions(a.usage)?keys.length===1:keys.length===2&&validMulti(actionQuestion,a.actions);
 }

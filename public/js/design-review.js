@@ -1,43 +1,35 @@
-import {question,nextKey,emptyReasons} from './design-review-model.js';
+import {usageQuestion,actionQuestion,overallQuestion,OVERALL_ID,REVIEW_SCHEMA,skipActions,validV2} from './design-review-model.js?v=20261205-v2';
 const id=App.requireParticipant(),esc=App.escapeHtml,$=x=>document.getElementById(x);
-const localKey='design-review:W10:'+id+':'+App.cohortRevision();
-let bank=[],saved={},rewriteAllowed=false,rewrites={},index=0,key='read',draft={},stack=[],busy=false,toastTimer,completedSincePraise=0;
-const praise=['又完成一份记录！','进度不错，继续按自己的节奏来。','新的记录已保存。','离完成又近了一步！','设计档案正在逐渐完整。'];
-let praiseAt=2+Math.floor(Math.random()*3);
+const localKey='design-review:W10:v2:'+id+':'+App.cohortRevision();
+let bank=[],saved={},rewriteAllowed=false,rewrites={},index=0,draft={},busy=false,toastTimer;
+const praise=['又完成一条回顾！','进度不错，按自己的节奏继续。','新的回顾已保存。','离完成又近了一步！'];
 const notice=s=>{$('notice').textContent=s||''};
-function showToast(s){$('toast').textContent=s;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{$('toast').hidden=true},2400);}
-const persist=()=>{try{localStorage.setItem(localKey,JSON.stringify({index,key,draft,stack,record:bank[index]?.record_id||'no_history'}));}catch{notice('本机存档不可用，请保存当前记录再离开。');}};
-function restore(){try{const a=JSON.parse(localStorage.getItem(localKey)||'null');if(!a)return;const i=bank.findIndex(x=>x.record_id===a.record);if(i>=0&&!saved[a.record]){index=i;key=a.key;draft=a.draft||{};stack=a.stack||[];}}catch{}}
+function showToast(s){$('toast').textContent=s;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{$('toast').hidden=true},2100);}
 const count=()=>bank.filter(x=>saved[x.record_id]).length;
-function progress(){const n=count(),p=bank.length?Math.floor(n/bank.length*100):saved.no_history?100:0,stage=Math.min(4,Math.floor(p/20));$('progress').innerHTML='<div class="dr-steps">'+['开启回顾','收集记录','持续探索','整理档案','回顾完成'].map((s,i)=>'<div class="dr-step '+(p>=(i+1)*20?'done':i===stage?'current':'')+'"><span class="dr-node">'+(p>=(i+1)*20?'✓':String(i+1))+'</span>'+s+'</div>').join('')+'</div><div class="dr-meter"><span>已完成 '+n+' / '+bank.length+' 条</span><div class="dr-track"><div class="dr-fill" style="width:'+p+'%"></div></div><span>'+p+'%</span></div>';}
+const currentId=()=>bank[index]?.record_id||OVERALL_ID;
+const persist=()=>{try{localStorage.setItem(localKey,JSON.stringify({record:currentId(),draft}));}catch{notice('请先保存当前回顾，再离开页面。');}};
+function restore(){try{const x=JSON.parse(localStorage.getItem(localKey)||'null');if(x?.record===currentId()&&!saved[x.record])draft=x.draft||{};}catch{}}
+function progress(){const n=count(),p=Math.floor((n+Number(!!saved[OVERALL_ID]))/(bank.length+1)*100),stage=Math.min(4,Math.floor(p/20));$('progress').innerHTML='<div class="dr-steps">'+['开启回顾','收集记录','持续探索','整理档案','回顾完成'].map((s,i)=>'<div class="dr-step '+(p>=(i+1)*20?'done':i===stage?'current':'')+'"><span class="dr-node">'+(p>=(i+1)*20?'✓':String(i+1))+'</span>'+s+'</div>').join('')+'</div><div class="dr-meter"><span>已回顾 '+n+' / '+bank.length+' 条'+(saved[OVERALL_ID]?' · 总体回顾完成':'')+'</span><div class="dr-track"><div class="dr-fill" style="width:'+p+'%"></div></div><span>'+p+'%</span></div>';}
+function questionHtml(q,number){const value=draft[q.key],selected=q.multi?(Array.isArray(value)?value:[]):Number.isInteger(value)?[value]:[];return '<fieldset class="dr-qblock" data-question="'+q.key+'"><legend>'+(number?number+'. ':'')+esc(q.title)+'</legend><p>'+(q.multi?'可多选':'单选')+' · 按照当时的真实情况选择。</p><div class="dr-options">'+q.options.map((s,i)=>'<label class="dr-option"><input name="'+q.key+'" type="'+(q.multi?'checkbox':'radio')+'" value="'+i+'" '+(selected.includes(i)?'checked':'')+'><span>'+esc(s)+'</span></label>').join('')+'</div></fieldset>';}
+function bindQuestion(q){const field=$('review').querySelector('[data-question="'+q.key+'"]');if(!field)return;const controls=[...field.querySelectorAll('input')];for(const input of controls)input.onchange=()=>{let v=controls.filter(x=>x.checked).map(x=>Number(x.value)),i=Number(input.value);if(q.multi&&input.checked){if(q.exclusive?.includes(i))v=[i];else v=v.filter(j=>!q.exclusive?.includes(j));}draft[q.key]=q.multi?v:v[0];for(const x of controls)x.checked=v.includes(Number(x.value));if(q.key==='usage'){if(skipActions(draft.usage))delete draft.actions;const block=$('actionBlock');block.hidden=skipActions(draft.usage);block.innerHTML=block.hidden?'':questionHtml(actionQuestion,2);if(!block.hidden)bindQuestion(actionQuestion);}persist();$('forward').disabled=!validV2(draft,index>=bank.length);};}
 function render(){
  progress();const host=$('review');
- if(index>=bank.length&&bank.length&&rewriteAllowed){renderRewrite(host);return;}
- if(index>=bank.length&&bank.length||!bank.length&&saved.no_history){host.innerHTML='<section class="dr-card dr-complete"><strong>✓ 回顾完成</strong><p>你已完成本次回顾。</p><a class="dr-btn primary" href="/task.html">返回课堂任务</a></section>';return;}
- const item=bank[index],empty=!item,q=empty?{key:'reason',title:'当前没有可以回顾的历史对话，你记得是什么情况吗？',options:emptyReasons}:question(key,draft);
- const value=draft[q.key],selected=q.multi?(Array.isArray(value)?value:[]):Number.isInteger(value)?[value]:[];
- host.innerHTML='<section class="dr-card"><div class="dr-cardhead"><h2>'+(empty?'历史记录':'第 '+(index+1)+' 条对话')+'</h2><span class="dr-meta">'+(item?'第'+esc(item.source_session_id.replace('W',''))+'节':'暂无历史对话')+'</span></div><div class="dr-chat">'+(item?'<b>我的提问</b><div class="dr-bubble">'+esc(item.prompt)+'</div><b>AI 的回复</b><div class="dr-bubble ai">'+esc(item.reply)+'</div>':'<p>暂未找到你的历史对话，请根据实际情况选择。</p>')+'</div></section><section class="dr-card dr-question"><h2>'+esc(q.title)+'</h2><p>'+(q.multi?'可多选':'单选')+' · 没有标准答案，请按照当时的真实情况选择。</p><div class="dr-options">'+q.options.map((s,i)=>'<label class="dr-option"><input name="choice" type="'+(q.multi?'checkbox':'radio')+'" value="'+i+'" '+(selected.includes(i)?'checked':'')+'><span>'+esc(s)+'</span></label>').join('')+'</div><div class="dr-actions"><button class="dr-btn" id="back" '+(!stack.length?'disabled':'')+'>上一步</button><button class="dr-btn primary" id="forward" '+(!selected.length||busy?'disabled':'')+'>保存并继续　→</button></div><p class="dr-small" id="status"></p></section>';
- const controls=[...host.querySelectorAll('input')];
- for(const input of controls)input.onchange=()=>{let v=controls.filter(x=>x.checked).map(x=>Number(x.value));const i=Number(input.value);if(q.multi&&input.checked){if(q.exclusive?.includes(i))v=[i];else v=v.filter(j=>!q.exclusive?.includes(j));}draft[q.key]=q.multi?v:v[0];for(const x of controls)x.checked=v.includes(Number(x.value));$('forward').disabled=!v.length;persist();};
- $('back').onclick=()=>{if(!stack.length||busy)return;key=stack.pop();persist();render();};
+ if(index>=bank.length&&saved[OVERALL_ID]){if(bank.length&&rewriteAllowed){renderRewrite(host);return;}host.innerHTML='<section class="dr-card dr-complete"><strong>✓ 回顾完成</strong><p>你已完成本次回顾。</p><a class="dr-btn primary" href="/task.html">返回课堂任务</a></section>';return;}
+ const item=bank[index],overall=!item;
+ host.innerHTML=(item?'<section class="dr-card"><div class="dr-cardhead"><h2>第 '+(index+1)+' / '+bank.length+' 条对话</h2><span class="dr-meta">第'+esc(item.source_session_id.replace('W',''))+'节</span></div><div class="dr-chat"><b>我的提问</b><div class="dr-bubble">'+esc(item.prompt)+'</div><b>AI 的回复</b><div class="dr-bubble ai">'+esc(item.reply)+'</div></div></section>':'')+'<section class="dr-card dr-question '+(overall?'dr-overall':'')+'">'+(overall?'<h2>总体回顾</h2>'+(bank.length?'':'<p>暂未找到可以回顾的历史对话，请根据实际经历回答。</p>')+questionHtml(overallQuestion):questionHtml(usageQuestion,1)+'<div id="actionBlock" '+(!Number.isInteger(draft.usage)||skipActions(draft.usage)?'hidden':'')+'>'+(!Number.isInteger(draft.usage)||skipActions(draft.usage)?'':questionHtml(actionQuestion,2))+'</div>')+'<div class="dr-actions"><button class="dr-btn primary" id="forward" '+(!validV2(draft,overall)||busy?'disabled':'')+'>'+(overall?'完成总体回顾':'保存并继续　→')+'</button></div><p class="dr-small" id="status" role="status"></p></section>';
+ if(overall)bindQuestion(overallQuestion);else{bindQuestion(usageQuestion);bindQuestion(actionQuestion);}
  $('forward').onclick=async()=>{
-  if(busy)return;const n=empty?null:nextKey(key,draft);
-  if(n){stack.push(key);key=n;persist();render();return;}
-  const record_id=item?.record_id||'no_history',answers={};if(empty)answers.reason=draft.reason;else{let k='read';while(k){answers[k]=draft[k];k=nextKey(k,draft);}}
-  busy=true;$('forward').disabled=true;$('back').disabled=true;controls.forEach(x=>x.disabled=true);$('status').textContent='正在保存…';notice('');
-  const opKey=localKey+':op:'+record_id;let op;
-  try{const prev=JSON.parse(localStorage.getItem(opKey)||'null');if(prev&&JSON.stringify(prev.answers)===JSON.stringify(answers))op=prev.op;}catch{}
+  if(busy||!validV2(draft,overall))return;
+  const record_id=currentId(),answers=JSON.parse(JSON.stringify(draft));busy=true;$('forward').disabled=true;host.querySelectorAll('input').forEach(x=>x.disabled=true);$('status').textContent='正在保存…';notice('');
+  const opKey=localKey+':op:'+record_id;let op;try{const prev=JSON.parse(localStorage.getItem(opKey)||'null');if(prev&&JSON.stringify(prev.answers)===JSON.stringify(answers))op=prev.op;}catch{}
   op=op||crypto.randomUUID();try{localStorage.setItem(opKey,JSON.stringify({op,answers}));}catch{}
-  try{
-   const prevCount=count(),row=await App.api('/design-review',{method:'POST',body:JSON.stringify({participantId:id,record_id,answers,operation_id:op})});
-   if(row.operation_id!==op)throw new Error('保存尚未确认，请重试。');
+  let succeeded=false;
+  try{const row=await App.api('/design-review',{method:'POST',body:JSON.stringify({participantId:id,record_id,answers,operation_id:op,schema_version:REVIEW_SCHEMA})});
+   if(row.operation_id!==op||String(row.schema_version)!==REVIEW_SCHEMA)throw Error('保存尚未确认，请重试。');
    saved[record_id]=row;try{localStorage.removeItem(opKey);localStorage.removeItem(localKey);}catch{}
-   const after=count();completedSincePraise++;
-   if(bank.length&&Math.floor(after/bank.length*5)>Math.floor(prevCount/bank.length*5)){showToast(after===bank.length?'全部记录已保存！':'新阶段已解锁！');completedSincePraise=0;}
-   else if(completedSincePraise>=praiseAt){showToast(praise[Math.floor(Math.random()*praise.length)]);completedSincePraise=0;praiseAt=2+Math.floor(Math.random()*3);}
-   index=bank.findIndex(x=>!saved[x.record_id]);if(index<0)index=bank.length;key='read';draft={};stack=[];
+   index=bank.findIndex(x=>!saved[x.record_id]);if(index<0)index=bank.length;draft={};succeeded=true;showToast(overall?'总体回顾已完成！':praise[Math.floor(Math.random()*praise.length)]);
   }catch(e){notice(e.message||'保存失败，请重试。当前选项已保留。');persist();}
-  finally{busy=false;render();}
+  finally{busy=false;render();if(succeeded)window.scrollTo({top:0,behavior:'instant'});}
  };
 }
 function renderRewrite(host){
@@ -50,5 +42,6 @@ function renderRewrite(host){
  loadItem();
 }
 
-async function load(){try{const r=await App.api('/design-review?participantId='+encodeURIComponent(id));bank=r.items||[];saved=r.answers||{};rewriteAllowed=!!r.rewrite_allowed;rewrites=r.rewrites||{};index=bank.findIndex(x=>!saved[x.record_id]);if(index<0)index=bank.length;restore();render();}catch(e){$('review').innerHTML='<section class="dr-card dr-error"><h2>暂时无法读取</h2><p>'+esc(e.message)+'</p><button class="dr-btn primary" id="retry">重新读取</button></section>';$('retry').onclick=load;}}
+
+async function load(){try{const r=await App.api('/design-review?participantId='+encodeURIComponent(id));if(String(r.review_schema)!==REVIEW_SCHEMA)throw Error('活动正在更新，请重新打开页面。');bank=r.items||[];saved=r.answers||{};rewriteAllowed=!!r.rewrite_allowed;rewrites=r.rewrites||{};index=bank.findIndex(x=>!saved[x.record_id]);if(index<0)index=bank.length;draft={};restore();render();}catch(e){$('review').innerHTML='<section class="dr-card dr-error"><h2>暂时无法读取</h2><p>'+esc(e.message)+'</p><button class="dr-btn primary" id="retry">重新读取</button></section>';$('retry').onclick=load;}}
 load();

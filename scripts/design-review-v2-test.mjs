@@ -1,0 +1,6 @@
+import assert from 'node:assert/strict';
+import {validV2,question,validAnswers,skipActions,usageQuestion,actionQuestion,overallQuestion} from '../public/js/design-review-model.js';
+assert.equal(usageQuestion.options.length,10);assert.equal(actionQuestion.options.length,12);assert.equal(overallQuestion.options.length,12);
+for(let i=0;i<10;i++){assert.equal(validV2({usage:i}),skipActions(i));assert.equal(validV2({usage:i,actions:[0,3,8]}),!skipActions(i));}
+assert.ok(validV2({usage:4,actions:[10]}));assert.ok(validV2({usage:7,actions:[0]}));assert.ok(!validV2({usage:0,actions:[0,10]}));assert.ok(!validV2({usage:0,actions:[0,0]}));assert.ok(!validV2({usage:0,actions:[12]}));assert.ok(!validV2({usage:0,actions:[]}));assert.ok(!validV2({usage:8,actions:[11]}));assert.ok(validV2({non_use:[0,1,2]},true));assert.ok(!validV2({non_use:[0,9]},true));assert.ok(validV2({non_use:[10]},true));assert.ok(!validV2({non_use:[]},true));assert.ok(validAnswers({read:2}));assert.equal(question('read',{}).options[2],'没有看');assert.equal(question('usage',{}).options[4],'准备尝试，但还没有做');
+console.log('W10 V2 full review model checks passed');
