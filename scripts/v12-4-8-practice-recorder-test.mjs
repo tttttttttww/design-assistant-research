@@ -15,9 +15,7 @@ for(const id of ['W8','W9','W10']) {
 }
 assert(read('public/js/task.js').includes('answers.practice_reason'));
 assert(read('src/services/researchService.js').includes('clean.practice_reason'));
-const page=read('public/task.html'),rec=read('public/js/optional-screen-recording.js');
-assert(page.includes('screenRecordingConsent')&&page.includes('optional-screen-recording.js'));
-assert(rec.includes('getDisplayMedia')&&rec.includes('displaySurface')&&rec.includes("surface!=='browser'"));
-assert(rec.includes('window.isSecureContext')&&rec.includes('download.addEventListener'));
-assert(!rec.includes('session/event')&&!rec.includes('fetch('),'Video data must not be sent to research backend');
-console.log('v12.4.8 PRACTICE + OPTIONAL PRIVACY-SAFE RECORDER TEST OK');
+const page=read('public/task.html');
+assert(!page.includes('screenRecording')&&!page.includes('optional-screen-recording.js')&&!page.includes('可选录屏'),'Student task page must not expose screen recording');
+assert(page.includes('id="switchStudent"')&&page.includes('id="app"')&&page.includes('/js/task.js'),'Keep regular student task and account controls');
+console.log('v12.4.8 PRACTICE + SCREEN RECORDING REMOVAL TEST OK');

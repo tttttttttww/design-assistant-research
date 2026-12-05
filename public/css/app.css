@@ -535,18 +535,9 @@ details.admin-extra>section {margin:0!important;border:0!important;box-shadow:no
 .peer-received{padding:9px 12px;border:1px solid #e0e7ec;border-radius:9px;margin-bottom:8px;overflow-wrap:anywhere}
 
 /* v12.4.8: authorized optional local tab recording; never affects experiment requirements */
-.screen-recording-tools{position:relative;z-index:35;font-size:13px}
-.screen-recording-tools summary{list-style:none;cursor:pointer;border:1px solid #c9d5d1;background:#fff;color:var(--green);padding:8px 12px;border-radius:12px;font-weight:750;white-space:nowrap}
-.screen-recording-tools summary::-webkit-details-marker{display:none}
-.screen-recording-tools.recording-active summary{background:#fee2e2;color:#991b1b;border-color:#fca5a5}
-.screen-recording-menu{position:absolute;top:calc(100% + 12px);right:0;width:min(355px,calc(100vw - 22px));padding:16px;background:white;border:1px solid var(--line);box-shadow:var(--shadow);border-radius:16px;line-height:1.6;z-index:36}
-.screen-recording-menu>p{margin:0 0 10px}
-.screen-recorder-consent{display:flex;align-items:flex-start;gap:8px;margin:8px 0 12px;font-weight:650}
-.screen-recorder-consent input{width:auto;margin:5px 0 0;flex:none}
-.screen-recording-menu .btn{font-size:13px;padding:8px 11px}
 .practice-reason{display:grid;gap:6px;margin-top:14px;font-weight:700}
 .practice-reason textarea{min-height:72px}
-@media(max-width:620px){.screen-recording-tools summary{padding:7px 8px;font-size:12px}.screen-recording-menu{right:-70px}.topbar{padding:0 9px}.topbar .row{gap:5px}.topbar #switchStudent{font-size:12px;padding:8px}}
+@media(max-width:620px){.topbar{padding:0 9px}.topbar .row{gap:5px}.topbar #switchStudent{font-size:12px;padding:8px}}
 
 
 /* v12.4.9: learner-first UI; preserve original data field keys, routes, and task gates. */
