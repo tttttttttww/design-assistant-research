@@ -62,4 +62,20 @@ router.get('/supervised/pretest/export/:kind',wrap(async req=>{
 }));
 
 router.get('/supervised/retest-export',wrap(async()=>{const students=[];for(let i=0;i<ids.length;i+=3){students.push(...await Promise.all(ids.slice(i,i+3).map(async id=>({participant_id:id,forms:Object.fromEntries(await Promise.all(FORMS.map(async f=>[f.id,await read(answerKey(id,f))])))}))))}return {kind:'supervised_retest',students,forms:FORMS.map(publicForm),exported_at:new Date().toISOString()}}));
+
+/* Read-only teacher answer viewer, including earlier completed attempts after reopening. */
+router.get('/supervised/answer-view/:id/:form',wrap(async req=>{
+ const id=idOf(req),f=formOf(req),original=await workshop.rows({id},'assessment'),canonical=canonicalAssessment(original,f).record;
+ const same=(a,b)=>a===b||!!(a?.operation_id&&a.operation_id===b?.operation_id);
+ const history=original.filter(x=>x.assessment_id===f.id&&x.record_type!=='reopen'&&x.responses&&typeof x.responses==='object'&&!Array.isArray(x.responses));
+ const completed=history.filter(x=>x.complete===true);
+ const draft=history.filter(x=>x.complete!==true);
+ const latestDrafts=Object.values(draft.reduce((acc,x)=>{const key=String(x.instrument_version||'unknown')+'|'+String(x.attempt_id||'initial');const a=acc[key];if(!a||Number(x.client_updated_ms||0)>Number(a.client_updated_ms||0)||(Number(x.client_updated_ms||0)===Number(a.client_updated_ms||0)&&String(x.saved_at||'')>=String(a.saved_at||'')))acc[key]=x;return acc},{}));
+ const describe=(record,source,label)=>({source,label,current:source==='original'&&same(record,canonical),version_matches:record.instrument_version===f.version,record});
+ const entries=[...completed,...latestDrafts].sort((a,b)=>String(b.saved_at||'').localeCompare(String(a.saved_at||''))).map(x=>describe(x,'original',x.complete?'上次原测评 · 已提交':'上次原测评 · 草稿'));
+ const repeat=await read(answerKey(id,f));if(repeat)entries.push(describe(repeat,'retest','学生本人课堂复测'));
+ for(const kind of preKinds){const row=await preLatest(id,kind,f);if(row)entries.push(describe(row,kind,({historical_pretest:'教师手动录入 · 历史前测',historical_previous_assessment:'教师手动录入 · 上次测评',late_measurement:'教师手动录入 · 其他时点'})[kind]));}
+ return {id,form:publicForm(f),entries,original_reopen_count:original.filter(x=>x.assessment_id===f.id&&x.record_type==='reopen').length};
+}));
+
 export default router;
