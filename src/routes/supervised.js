@@ -24,7 +24,7 @@ router.post('/supervised/form/:id/:form',guard,wrap(async req=>{
  const responses=validateResponses(f,req.body?.responses,true),old=await read(key);
  if(old){if(old.operation_id===operation&&JSON.stringify(old.responses)===JSON.stringify(responses))return {complete:true,saved_at:old.saved_at};throw fail('本次监督测评已提交，不允许覆盖。',409)}
  const elapsed=Number(req.body?.elapsed_seconds);
- const row={participant_id:id,session_id:'W10',assessment_id:f.id,instrument_version:f.version,measurement_stage:'W10_supervised_retest',administration:'teacher_supervised',attempt_id:'supervised-1',operation_id:operation,complete:true,responses,scores:scoreForm(f,responses),elapsed_seconds:Number.isFinite(elapsed)&&elapsed>=0&&elapsed<=7200?Math.round(elapsed):null,saved_at:new Date().toISOString()};
+ const row={participant_id:id,session_id:'W10',assessment_id:f.id,instrument_version:f.version,measurement_stage:'W10_supervised_retest',administration:'teacher_supervised',entry_mode:'student_self_response_supervised',attempt_id:'supervised-1',operation_id:operation,complete:true,responses,scores:scoreForm(f,responses),elapsed_seconds:Number.isFinite(elapsed)&&elapsed>=0&&elapsed<=7200?Math.round(elapsed):null,saved_at:new Date().toISOString()};
  await save(key,row);return {complete:true,saved_at:row.saved_at};
 }));
 async function rows(prefix){const keys=await storage.listObjects(prefix),out=[];for(let i=0;i<keys.length;i+=8){const batch=await Promise.all(keys.slice(i,i+8).map(k=>read(k.key)));if(batch.some(x=>x==null))throw fail('记录读取不完整',503);out.push(...batch)}return out.sort((a,b)=>String(a.saved_at).localeCompare(String(b.saved_at)))}
@@ -35,7 +35,7 @@ router.get('/supervised/export/:id',wrap(async req=>{const id=idOf(req);return {
 /* Teacher transcription is separate from original assessments and W10 retests. */
 const preRoot=id=>'research-supervised-v1/pretest-entry-v1/'+id;
 const preKey=(id,kind,form)=>preRoot(id)+'/'+kind+'/'+form+'/';
-const preKinds=['historical_pretest','late_measurement'];
+const preKinds=['historical_pretest','historical_previous_assessment','late_measurement'];
 const preKind=req=>{const k=String(req.params.kind||'');if(!preKinds.includes(k))throw fail('录入类型无效');return k};
 const preLatest=async(id,kind,f)=>{const all=await rows(preKey(id,kind,f.id));return all.at(-1)||null};
 const cleanDate=value=>{const s=String(value||'').trim();if(!s)return null;if(!/^\d{4}-\d{2}-\d{2}$/.test(s))throw fail('请填写实际施测日期');const d=new Date(s+'T00:00:00Z');if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==s||s>new Date().toISOString().slice(0,10))throw fail('实际施测日期无效');return s};
@@ -53,7 +53,7 @@ router.post('/supervised/pretest/form/:id/:kind/:form',guard,wrap(async req=>{
  if(old){if(JSON.stringify(old.responses)!==JSON.stringify(responses)||old.source_note!==source||old.administered_date!==date)throw fail('保存编号冲突，请重新打开',409);return old;}
  const prior=await preLatest(id,kind,f);
  if(String(body.previous_operation_id||'')!==String(prior?.operation_id||''))throw fail('已有更新的录入，请重新打开后核对',409);
- return save(key,{participant_id:id,assessment_id:f.id,instrument_version:f.version,measurement_stage:kind==='historical_pretest'?'historical_pretest_transcription_unverified':'late_measurement_not_pretest',administration:'teacher_entry',source_note:source,administered_date:date,complete,responses,scores:complete?scoreForm(f,responses):null,operation_id:operation,previous_operation_id:prior?.operation_id||null,saved_at:new Date().toISOString()});
+ return save(key,{participant_id:id,assessment_id:f.id,instrument_version:f.version,measurement_stage:kind==='historical_pretest'?'historical_pretest_transcription_unverified':kind==='historical_previous_assessment'?'previous_assessment_transcription_unverified':'late_measurement_not_pretest',administration:'teacher_entry',entry_mode:'teacher_manual_entry',source_note:source,administered_date:date,complete,responses,scores:complete?scoreForm(f,responses):null,operation_id:operation,previous_operation_id:prior?.operation_id||null,saved_at:new Date().toISOString()});
 }));
 router.get('/supervised/pretest/export/:kind',wrap(async req=>{
  const kind=preKind(req),students=[];
@@ -61,4 +61,5 @@ router.get('/supervised/pretest/export/:kind',wrap(async req=>{
  return {kind,students,forms:FORMS.map(publicForm),exported_at:new Date().toISOString()};
 }));
 
+router.get('/supervised/retest-export',wrap(async()=>{const students=[];for(let i=0;i<ids.length;i+=3){students.push(...await Promise.all(ids.slice(i,i+3).map(async id=>({participant_id:id,forms:Object.fromEntries(await Promise.all(FORMS.map(async f=>[f.id,await read(answerKey(id,f))])))}))))}return {kind:'supervised_retest',students,forms:FORMS.map(publicForm),exported_at:new Date().toISOString()}}));
 export default router;
