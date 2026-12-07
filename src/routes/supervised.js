@@ -63,6 +63,41 @@ router.get('/supervised/pretest/export/:kind',wrap(async req=>{
 
 router.get('/supervised/retest-export',wrap(async()=>{const students=[];for(let i=0;i<ids.length;i+=3){students.push(...await Promise.all(ids.slice(i,i+3).map(async id=>({participant_id:id,forms:Object.fromEntries(await Promise.all(FORMS.map(async f=>[f.id,await read(answerKey(id,f))])))}))))}return {kind:'supervised_retest',students,forms:FORMS.map(publicForm),exported_at:new Date().toISOString()}}));
 
+
+/* Retrospective self-report: never write to historical pretest or retest keys.
+   Same survey items and response scale; only the retrospective time anchor changes. */
+const recallKey=id=>'research-supervised-v1/retrospective-pretest-v1/'+id+'/survey.json';
+const recallForm=()=>{
+ const form=publicForm(getForm('survey'));
+ form.title='学习情况回顾';
+ form.instruction='请回想参加这次设计思维工作坊初期、开始系统学习使用人工智能求助方法之前的真实情况，而不是现在的表现。没有正确或错误答案。';
+ form.pages=form.pages.map(p=>({...p,instruction:p.title==='第一部分'?'请回想课程初期、尚未系统学习求助方法时，对以下说法的真实感受。':p.title==='第二部分'?'请回想当时遇到这些情况时自己的真实想法，不要按现在的想法回答。':'请回想课程初期、开始系统学习求助方法之前，在设计任务中实际做过以下事情多少次。没有发生过请选择没有；记不清时请选择记不清，不要猜测。'}));
+ return form;
+};
+router.get('/supervised/recall/status/:id',wrap(async req=>{
+ const id=idOf(req),row=await read(recallKey(id));
+ return {id,complete:row?.complete===true,answered:Object.keys(row?.responses||{}).length,unknown:(row?.unknown_item_ids||[]).length,total:35,saved_at:row?.saved_at||null};
+}));
+router.get('/supervised/recall/form/:id',wrap(async req=>{
+ const id=idOf(req),row=await read(recallKey(id));
+ return {form:recallForm(),complete:row?.complete===true};
+}));
+router.post('/supervised/recall/form/:id',guard,wrap(async req=>{
+ const id=idOf(req),f=getForm('survey'),body=req.body||{},op=String(body.operation_id||'');
+ if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(op))throw fail('提交编号无效');
+ const responses=validateResponses(f,body.responses,false),unknown=body.unknown_item_ids;
+ if(!Array.isArray(unknown)||new Set(unknown).size!==unknown.length||unknown.some(k=>!f.items.some(i=>i.id===k)||Object.hasOwn(responses,k))||Object.keys(responses).length+unknown.length!==f.items.length)throw fail('请逐题作答或选择记不清');
+ const old=await read(recallKey(id));
+ if(old){if(old.operation_id===op&&JSON.stringify(old.responses)===JSON.stringify(responses)&&JSON.stringify(old.unknown_item_ids)===JSON.stringify(unknown))return {complete:true,saved_at:old.saved_at};throw fail('回顾性问卷已提交，不允许覆盖',409)}
+ const now=new Date(),date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now),part=k=>date.find(p=>p.type===k)?.value;
+ const row={participant_id:id,assessment_id:'survey',instrument_version:f.version,measurement_stage:'retrospective_pretest_not_contemporaneous',administration:'teacher_supervised',entry_mode:'student_self_response_retrospective',reference_period:'课程初期、系统学习人工智能求助方法之前',administered_date:part('year')+'-'+part('month')+'-'+part('day'),source_note:'学生本人事后回忆，非当时真实前测；频次回忆时段与后测不同',complete:true,responses,unknown_item_ids:unknown,scores:unknown.length?null:scoreForm(f,responses),operation_id:op,saved_at:now.toISOString()};
+ await save(recallKey(id),row);return {complete:true,saved_at:row.saved_at};
+}));
+router.get('/supervised/recall/export',wrap(async()=>{
+ const students=[];for(let i=0;i<ids.length;i+=5)students.push(...await Promise.all(ids.slice(i,i+5).map(async id=>({participant_id:id,forms:{survey:await read(recallKey(id))}}))));
+ return {kind:'retrospective_pretest',students,forms:[publicForm(getForm('survey'))],exported_at:new Date().toISOString()};
+}));
+
 /* Read-only teacher answer viewer, including earlier completed attempts after reopening. */
 router.get('/supervised/answer-view/:id/:form',wrap(async req=>{
  const id=idOf(req),f=formOf(req),original=await workshop.rows({id},'assessment'),canonical=canonicalAssessment(original,f).record;
@@ -74,6 +109,7 @@ router.get('/supervised/answer-view/:id/:form',wrap(async req=>{
  const describe=(record,source,label)=>({source,label,current:source==='original'&&same(record,canonical),version_matches:record.instrument_version===f.version,record});
  const entries=[...completed,...latestDrafts].sort((a,b)=>String(b.saved_at||'').localeCompare(String(a.saved_at||''))).map(x=>describe(x,'original',x.complete?'上次原测评 · 已提交':'上次原测评 · 草稿'));
  const repeat=await read(answerKey(id,f));if(repeat)entries.push(describe(repeat,'retest','学生本人课堂复测'));
+ if(f.id==='survey'){const row=await read(recallKey(id));if(row)entries.push(describe(row,'retrospective_pretest','回顾性前测 · 学生本人事后回忆（非真实前测）'));}
  for(const kind of preKinds){const row=await preLatest(id,kind,f);if(row)entries.push(describe(row,kind,({historical_pretest:'教师手动录入 · 历史前测',historical_previous_assessment:'教师手动录入 · 上次测评',late_measurement:'教师手动录入 · 其他时点'})[kind]));}
  return {id,form:publicForm(f),entries,original_reopen_count:original.filter(x=>x.assessment_id===f.id&&x.record_type==='reopen').length};
 }));
