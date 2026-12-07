@@ -73,6 +73,23 @@ router.get('/workshop/test-chat',requireAdmin,handle(async(req,res)=>{const ctx=
 router.post('/workshop/test-chat',requireAdmin,handle(async(req,res)=>{const ctx=await user(req,{write:true});if(!ctx.test)throw w.err('仅测试会话可用',403);if((await w.control(ctx)).assessment_only)throw w.err('测评期间暂不开放AI',409);const message=w.clean(req.body.message,5000);if(!message)throw w.err('请输入问题');const p=await research.getParticipantReadOnly(ctx.id);const variant=isTestParticipant(ctx.id)?(ctx.id==='S00'?'supported':'free'):await research.effectiveVariantFor(ctx.id,w.SID,p);if(!['free','supported'].includes(variant))throw w.err('该学生尚未分组');const prior=await w.latest(ctx,'chat-session');const original=await w.save(ctx,'chat',req.body.operation_id,{role:'user',message_id:req.body.operation_id,content:message,created_at:w.now()});const result=await cozeService.sendMessage({participantId:`teacher-test-${ctx.token}`,sessionId:ctx.token,courseSessionId:w.SID,conversationId:prior?.conversation_id||'',message:`${w.WORKSHOP_AI_CONTEXT}\n${COMMON_AI_RESPONSE_RULES.join('\n')}\n${(AI_VARIANT_RUNTIME_RULES[variant]||[]).join('\n')}\n【学生实际输入】${message}`,variant});const routing=parseAgentRouting(result.assistant_message,variant);const assistant=await w.save(ctx,'chat',randomUUID(),{role:'assistant',message_id:randomUUID(),content:routing.visibleText,created_at:w.now(),bot_id:result.bot_id,ai_variant:variant});await w.save(ctx,'chat-session',randomUUID(),{conversation_id:result.conversation_id});res.json({user_message:original,assistant_message_row:assistant,message:assistant.content});}));
 // Admin-only controls, progress, test setup, and read-only exports.
 router.get('/workshop-admin/control',requireAdmin,handle(async(req,res)=>res.json(await w.voteStatus(await w.control()))));
+// Read-only official W9 vote report; independent of current lesson/open status.
+router.get('/workshop-admin/vote-results',requireAdmin,handle(async(req,res)=>{
+  res.setHeader('Cache-Control','no-store');
+  const c=await w.voteStatus(await w.control(),{fresh:true});
+  if(!Array.isArray(c.vote_cards)||!Array.isArray(c.roster))throw w.err('投票配置不完整，无法核对结果。',503);
+  const result=await w.officialVoteResults(c);
+  const rows=c.vote_cards.map(card=>({
+    student_id:card.student_id,
+    owner_label:card.owner_label||(card.student_id==='S04'&&c.roster.includes('S04')&&c.roster.includes('S05')?'S04 / S05':card.student_id),
+    title:card.title||'未命名作品',
+    votes:result.counts[card.student_id]??0
+  })).sort((a,b)=>b.votes-a.votes||a.student_id.localeCompare(b.student_id));
+  let rank=0;
+  rows.forEach((row,i)=>{if(i===0||row.votes!==rows[i-1].votes)rank=i+1;row.rank=rank;});
+  res.json({session_id:w.SID,state:c.vote_state,closed_at:c.vote_closed_at||null,roster_count:c.roster.length,candidate_count:rows.length,voters:result.voters,total_votes:rows.reduce((sum,row)=>sum+row.votes,0),rows});
+}));
+
 router.post('/workshop-admin/control',requireAdmin,handle(async(req,res)=>res.json(await w.voteStatus(await w.setControl(req.body||{})))));
 router.post('/workshop-admin/test',requireAdmin,handle(async(req,res)=>{const t=await w.createTest(normalizeParticipantId(req.body.participantId));await w.testContext(t.token);res.setHeader('Cache-Control','no-store');res.json(t);}));
 router.post('/workshop-admin/reset',requireAdmin,handle(async(req,res)=>{if(req.body.confirm!=='RESET TEST')throw w.err('确认信息错误');res.json(await w.resetTest(await w.testContext(req.body.token)));}));
