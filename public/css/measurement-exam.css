@@ -1,0 +1,35 @@
+/* Scoped to the two 47-item teacher-supervised assessments. */
+.measurement-exam{--green:#174f49;--ink:#263e36;--warm:#ef7f3b;background:radial-gradient(ellipse at 100% 0%,#dce8df85,transparent 55%),#f5f1e8;color:var(--ink);font-size:15px}
+.measurement-exam main,.measurement-exam.exam-mode main{width:min(920px,100%);max-width:none;padding:24px 24px 30px;margin:auto}
+.measurement-exam header{padding:8px 0 14px}.measurement-exam header h1{font-size:26px}
+.measurement-exam #start,.measurement-exam #done{padding:28px;border-radius:20px;box-shadow:0 10px 32px #174f4910}
+.measurement-exam #exam{background:transparent;padding:0;margin:0;border:0;border-radius:0}
+.measurement-exam .exam-top{background:linear-gradient(120deg,#174f49,#28685b);color:#fffdfa;border-radius:20px;padding:19px 24px 22px;box-shadow:0 10px 20px #174f4920}
+.measurement-exam .exam-topline,.measurement-exam .exam-heading{display:flex;justify-content:space-between;align-items:center;gap:14px}
+.measurement-exam .exam-topline{margin-bottom:17px}.measurement-exam .exam-brand{font-weight:650;font-size:12px;color:#dce8df;letter-spacing:1px}
+.measurement-exam .exam-student{font-size:12px;font-weight:700;background:#ffffff18;padding:4px 12px;border:1px solid #ffffff35;border-radius:18px}
+.measurement-exam .exam-kicker{color:#f5c09b;font-size:12px;font-weight:650}.measurement-exam .exam-heading h2{font-size:23px;line-height:1.4;color:#fffdfa!important;margin:4px 0 12px}
+.measurement-exam .exam-count{font-size:19px;font-variant-numeric:tabular-nums;white-space:nowrap;color:#fffdfa}
+.measurement-exam .exam-track{height:7px;background:#ffffff28;border-radius:8px;overflow:hidden}.measurement-exam #progressFill{height:100%;width:0;border-radius:8px;background:linear-gradient(90deg,#f0bf8a,#f4d2ae);transition:width .2s}
+.measurement-exam .recall-note{background:#fffaf1;border:1px solid #e8ddcd;border-left:3px solid #ef7f3b;border-radius:12px;margin:18px 0;padding:13px 17px;color:#435b50;line-height:1.75;font-size:14px}
+.measurement-exam .exam-question{min-width:0;border:1px solid #dddcd0;border-radius:17px;background:#fffdfa;box-shadow:0 5px 13px #36574707;margin:0 0 15px;padding:18px 20px 20px;display:block}
+.measurement-exam .exam-question legend{float:left;width:100%;display:flex;align-items:flex-start;gap:12px;font-size:16px;line-height:1.7;margin:0 0 15px;padding:0;font-weight:650}
+.measurement-exam .exam-qno{flex:none;min-width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:#e4eee4;color:#174f49;font-size:14px;font-weight:750;font-variant-numeric:tabular-nums}
+.measurement-exam .exam-qtext{min-width:0;padding-top:2px;overflow-wrap:anywhere}
+.measurement-exam .recall-choice{clear:both;display:grid;gap:8px}
+.measurement-exam .long-options{grid-template-columns:minmax(0,1fr)}
+.measurement-exam .short-options{grid-template-columns:repeat(auto-fit,minmax(108px,1fr))}
+.measurement-exam .recall-choice .option{display:flex;align-items:center;min-width:0;min-height:45px;margin:0;padding:10px 13px;gap:10px;border:1px solid #e0e3d9;background:#fffefa;border-radius:11px;line-height:1.6;font-size:14px;transition:border-color .15s,background .15s}
+.measurement-exam .long-options .option{min-height:49px}.measurement-exam .option span{min-width:0;overflow-wrap:anywhere}
+.measurement-exam .option input{flex:none;width:17px;height:17px;accent-color:#174f49;margin:0}
+.measurement-exam .option:hover{border-color:#95b4a6;background:#f8faf5}
+.measurement-exam .option:has(input:checked){background:#eaf2e9;border-color:#508a74;box-shadow:inset 0 0 0 1px #508a74}
+.measurement-exam .option:focus-within{outline:2px solid #759e8c;outline-offset:2px}
+.measurement-exam .unknown-option{color:#65776c}
+.measurement-exam .recall-actions{position:sticky;bottom:0;z-index:4;display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center;padding:12px 14px;margin:14px 0 0;background:#fffdfa;border:1px solid #dddcd0;border-radius:16px;box-shadow:0 -7px 24px #174f4910}
+.measurement-exam .recall-actions button{font-size:14px;border-radius:10px;padding:10px 18px;min-height:42px}.measurement-exam #next:not(:disabled){background:#174f49;color:white;box-shadow:0 2px 0 #0f403b}
+.measurement-exam #next:disabled{background:#dce5dc;color:#62786d;opacity:1;border-color:#dce5dc}
+.measurement-exam .page-hint{text-align:center;font-size:12px;color:#65776c}
+.measurement-exam #cancel{font-size:12px;border-color:transparent;background:transparent;color:#65776c}
+@media(max-width:600px){.measurement-exam main,.measurement-exam.exam-mode main{padding:12px}.measurement-exam .exam-top{padding:16px}.measurement-exam .exam-heading h2{font-size:19px}.measurement-exam .exam-count{font-size:15px}.measurement-exam .exam-question{padding:14px}.measurement-exam .short-options{grid-template-columns:repeat(2,minmax(0,1fr))}.measurement-exam .recall-actions{grid-template-columns:1fr 1fr 1fr;padding:10px;gap:6px}.measurement-exam .page-hint{grid-column:1/-1;grid-row:1}.measurement-exam .recall-actions button{padding:8px 5px;font-size:13px}}
+@media(prefers-reduced-motion:reduce){.measurement-exam *{transition:none!important}}

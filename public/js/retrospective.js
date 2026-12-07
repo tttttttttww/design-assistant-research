@@ -2,8 +2,34 @@ const query=new URLSearchParams(location.search),mode=query.get('mode')==='retes
 let form=null,page=0,answers={},busy=false,op='',dirty=false,started=0;const UNKNOWN='recall_unknown';
 async function api(path,body){const r=await fetch(base+path,{credentials:'same-origin',cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Supervised-Review':'1'},body:JSON.stringify(body)})}),d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'读取或保存失败');return d}
 function el(tag,text){const x=document.createElement(tag);if(text!=null)x.textContent=text;return x}
-function update(){const p=form.pages[page];$('progress').textContent=Object.keys(answers).length+' / '+form.items.length+' 题';$('next').disabled=busy||!p.ids.every(k=>Object.hasOwn(answers,k))}
-function render(){const p=form.pages[page];$('title').textContent=p.title;$('instruction').textContent=p.instruction;$('questions').replaceChildren();for(const id of p.ids){const item=form.items.find(i=>i.id===id),fs=el('fieldset'),legend=el('legend',(form.items.indexOf(item)+1)+'. '+item.text.replaceAll('AI','人工智能'));fs.append(legend);const opts=el('div');opts.className='recall-choice';for(const o of (isRecall?[...item.options,{value:UNKNOWN,label:'记不清'}]:item.options)){const l=el('label'),input=el('input');l.className='option';input.type='radio';input.name=id;input.checked=answers[id]===o.value;input.disabled=busy;input.onchange=()=>{answers[id]=o.value;dirty=true;update()};l.append(input,el('span',o.label));opts.append(l)}fs.append(opts);$('questions').append(fs)}$('prev').disabled=busy||page===0;$('cancel').disabled=busy;$('next').textContent=page===form.pages.length-1?'确认提交':'下一页';update()}
+function update(){
+ const p=form.pages[page],count=Object.keys(answers).length,remaining=p.ids.filter(k=>!Object.hasOwn(answers,k)).length;
+ $('progress').textContent=count+' / '+form.items.length+' 题';
+ $('progressFill').style.width=(100*count/form.items.length)+'%';
+ $('progressTrack').setAttribute('aria-valuenow',String(count));
+ $('pageHint').textContent=remaining?'本页还剩 '+remaining+' 题':'本页已作答';
+ $('next').disabled=busy||remaining>0;
+}
+function render(){
+ const p=form.pages[page];$('title').textContent=p.title;$('examPage').textContent='第 '+(page+1)+' / '+form.pages.length+' 页';$('examStudent').textContent=student;
+ $('instruction').textContent=p.instruction;$('questions').replaceChildren();
+ for(const id of p.ids){
+  const item=form.items.find(i=>i.id===id),number=form.items.indexOf(item)+1,fs=el('fieldset'),legend=el('legend');
+  fs.className='exam-question';const qn=el('span',String(number).padStart(2,'0'),'exam-qno');
+  // el() supports text only; assign decorative class explicitly.
+  qn.className='exam-qno';const qt=el('span',item.text);qt.className='exam-qtext';legend.append(qn,qt);fs.append(legend);
+  const opts=el('div');const all=isRecall?[...item.options,{value:UNKNOWN,label:'记不清'}]:item.options;
+  // Long statements need full width; short response scales remain compact.
+  opts.className='recall-choice '+(number<=12||item.options.some(o=>String(o.label).length>18)?'long-options':'short-options');
+  for(const o of all){
+   const l=el('label'),input=el('input');l.className='option';if(o.value===UNKNOWN)l.classList.add('unknown-option');
+   input.type='radio';input.name=id;input.checked=answers[id]===o.value;input.disabled=busy;
+   input.onchange=()=>{answers[id]=o.value;dirty=true;update()};
+   l.append(input,el('span',o.label));opts.append(l);
+  }fs.append(opts);$('questions').append(fs);
+ }
+ $('prev').disabled=busy||page===0;$('cancel').disabled=busy;$('next').textContent=page===form.pages.length-1?'确认提交':'下一页 →';update();
+}
 function done(){dirty=false;$('start').hidden=true;$('exam').hidden=true;$('done').hidden=false;document.body.classList.remove('exam-mode');status('')}
 $('begin').onclick=()=>{if(!form)return;op=crypto.randomUUID();started=Date.now();$('start').hidden=true;$('exam').hidden=false;document.body.classList.add('exam-mode');render()};
 $('prev').onclick=()=>{if(!busy&&page>0){page--;render();window.scrollTo(0,0)}};
