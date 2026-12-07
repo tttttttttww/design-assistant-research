@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {shanghaiDay,filterRetestDay} from '../public/js/measurement-export.js';
+const row=(id,at,mode='student_self_response_supervised')=>({participant_id:id,forms:Object.fromEntries([['knowledge',12],['survey',35]].map(([f,n])=>[f,{complete:true,entry_mode:mode,bundle_id:id,saved_at:at,responses:Object.fromEntries(Array.from({length:n},(_,i)=>[i,1]))}]))});
+const data={kind:'supervised_retest',forms:[],students:[row('S01','2026-12-06T16:00:00Z'),row('S02','2026-12-07T15:59:59Z'),row('S03','2026-12-07T16:00:00Z'),row('S04','2026-12-07T01:00:00Z','teacher_manual_entry'),{participant_id:'S05',forms:{knowledge:null,survey:null}}]};
+assert.equal(shanghaiDay('2026-12-06T16:00:00Z'),'2026-12-07');
+const report=filterRetestDay(data,'2026-12-07');
+assert.deepEqual(report.students.map(s=>s.participant_id),['S01','S02']);
+assert.deepEqual(report.unknown,['S04']);
+assert.equal(data.students.length,5);
+console.log('measurement submission-day filtering passed');
