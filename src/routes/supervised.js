@@ -98,6 +98,49 @@ router.get('/supervised/recall/export',wrap(async()=>{
  return {kind:'retrospective_pretest',students,forms:[publicForm(getForm('survey'))],exported_at:new Date().toISOString()};
 }));
 
+
+/* One submission contains all 47 items. Legacy split records remain untouched. */
+const bundleModes=['recall','retest'];
+const bundleMode=req=>{const mode=String(req.params.mode||'');if(!bundleModes.includes(mode))throw fail('测评类型无效');return mode;};
+const bundleKey=(id,mode)=>'research-supervised-v1/measurement-bundle-v1/'+mode+'/'+id+'.json';
+const readBundle=(id,mode)=>read(bundleKey(id,mode));
+const bundleForm=mode=>{
+ const recall=mode==='recall';
+ const k=publicForm(getForm('knowledge')),s=recall?recallForm():publicForm(getForm('survey'));
+ const kp=k.pages.map(p=>({...p,title:'第一部分 · 情境判断（12题）',instruction:recall?'请回想课程初期、尚未系统学习求助方法时，遇到这样的情况你当时可能会选择怎样的做法。不是现在的知识水平测验；记不清可选择记不清。':'请根据每道题提供的信息，选择最合适的做法。每道题只有一个最佳选项，请独立完成。'}));
+ const sp=s.pages.map(p=>({...p,title:'第二部分 · 学习情况调查（35题）'}));
+ return {title:recall?'学习情况回顾':'学生本人补测',items:[...k.items,...s.items],pages:[...kp,...sp]};
+};
+router.get('/supervised/bundle/:mode/:id',wrap(async req=>{
+ const id=idOf(req),mode=bundleMode(req),row=await readBundle(id,mode);
+ const legacy=mode==='recall'?Boolean(await read(recallKey(id))):(await Promise.all(FORMS.map(f=>read(answerKey(id,f))))).some(Boolean);
+ return {id,mode,form:bundleForm(mode),complete:row?.complete===true,answered:row?.complete?47:0,legacy,saved_at:row?.saved_at||null};
+}));
+router.post('/supervised/bundle/:mode/:id',guard,wrap(async req=>{
+ const id=idOf(req),mode=bundleMode(req),recall=mode==='recall',body=req.body||{},op=String(body.operation_id||'');
+ if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(op))throw fail('提交编号无效');
+ const input=body.responses,unknown=body.unknown_item_ids;
+ if(!input||typeof input!=='object'||Array.isArray(input)||!Array.isArray(unknown)||new Set(unknown).size!==unknown.length||(!recall&&unknown.length))throw fail('答案格式无效');
+ const itemIds=FORMS.flatMap(f=>f.items.map(i=>i.id));
+ if(Object.keys(input).some(k=>!itemIds.includes(k))||unknown.some(k=>!itemIds.includes(k)||Object.hasOwn(input,k))||Object.keys(input).length+unknown.length!==47)throw fail('请完成全部47题');
+ const key=bundleKey(id,mode),old=await read(key);
+ if(old){if(old.operation_id===op&&JSON.stringify(old.responses)===JSON.stringify(input)&&JSON.stringify(old.unknown_item_ids)===JSON.stringify(unknown))return {complete:true,saved_at:old.saved_at};throw fail('本次完整答卷已提交，不允许覆盖',409)}
+ const now=new Date(),date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now),part=k=>date.find(p=>p.type===k)?.value,actualDate=part('year')+'-'+part('month')+'-'+part('day'),elapsed=Number(body.elapsed_seconds);
+ const forms={};
+ for(const f of FORMS){
+  const keys=f.items.map(i=>i.id),responses=validateResponses(f,Object.fromEntries(Object.entries(input).filter(([k])=>keys.includes(k))),!recall),missing=unknown.filter(k=>keys.includes(k));
+  const stage=recall?(f.id==='knowledge'?'retrospective_hypothetical_choice_not_baseline_knowledge':'retrospective_pretest_not_contemporaneous'):'supervised_retest_current';
+  forms[f.id]={participant_id:id,assessment_id:f.id,instrument_version:f.version,measurement_stage:stage,administration:'teacher_supervised',entry_mode:recall?'student_self_response_retrospective':'student_self_response_supervised',reference_period:recall?'课程初期、系统学习人工智能求助方法之前':null,administered_date:actualDate,source_note:recall?(f.id==='knowledge'?'事后回忆当时可能的选择，非真实前测知识成绩，不计分':'学生本人事后回忆，非真实前测；频次回忆时段与后测不同'):'学生本人当前水平补测（47题完整答卷）',complete:true,responses,unknown_item_ids:missing,scores:(recall&&f.id==='knowledge')||missing.length?null:scoreForm(f,responses),operation_id:op,bundle_id:op,saved_at:now.toISOString()};
+ }
+ const record={participant_id:id,mode,complete:true,responses:input,unknown_item_ids:unknown,forms,operation_id:op,administered_date:actualDate,elapsed_seconds:Number.isFinite(elapsed)&&elapsed>=0&&elapsed<=7200?Math.round(elapsed):null,saved_at:now.toISOString()};
+ await save(key,record);return {complete:true,saved_at:record.saved_at};
+}));
+async function exportBundles(mode){
+ const students=[];for(let i=0;i<ids.length;i+=5){students.push(...await Promise.all(ids.slice(i,i+5).map(async id=>{const b=await readBundle(id,mode);return {participant_id:id,forms:b?.forms||Object.fromEntries(FORMS.map(f=>[f.id,null]))}})));}
+ return {kind:mode==='recall'?'retrospective_pretest':'supervised_retest',students,forms:FORMS.map(publicForm),exported_at:new Date().toISOString()};
+}
+router.get('/supervised/bundle-export/:mode',wrap(async req=>exportBundles(bundleMode(req))));
+
 /* Read-only teacher answer viewer, including earlier completed attempts after reopening. */
 router.get('/supervised/answer-view/:id/:form',wrap(async req=>{
  const id=idOf(req),f=formOf(req),original=await workshop.rows({id},'assessment'),canonical=canonicalAssessment(original,f).record;
@@ -108,7 +151,9 @@ router.get('/supervised/answer-view/:id/:form',wrap(async req=>{
  const latestDrafts=Object.values(draft.reduce((acc,x)=>{const key=String(x.instrument_version||'unknown')+'|'+String(x.attempt_id||'initial');const a=acc[key];if(!a||Number(x.client_updated_ms||0)>Number(a.client_updated_ms||0)||(Number(x.client_updated_ms||0)===Number(a.client_updated_ms||0)&&String(x.saved_at||'')>=String(a.saved_at||'')))acc[key]=x;return acc},{}));
  const describe=(record,source,label)=>({source,label,current:source==='original'&&same(record,canonical),version_matches:record.instrument_version===f.version,record});
  const entries=[...completed,...latestDrafts].sort((a,b)=>String(b.saved_at||'').localeCompare(String(a.saved_at||''))).map(x=>describe(x,'original',x.complete?'上次原测评 · 已提交':'上次原测评 · 草稿'));
- const repeat=await read(answerKey(id,f));if(repeat)entries.push(describe(repeat,'retest','学生本人课堂复测'));
+ const combinedRetest=await readBundle(id,'retest');if(combinedRetest?.forms?.[f.id])entries.push(describe(combinedRetest.forms[f.id],'combined_retest','学生本人补测 · 47题完整答卷'));
+ const combinedRecall=await readBundle(id,'recall');if(combinedRecall?.forms?.[f.id])entries.push(describe(combinedRecall.forms[f.id],'combined_recall',f.id==='knowledge'?'回顾性测评 · 当时可能的选择（非真实知识前测，不计分）':'回顾性测评 · 学生本人事后回忆'));
+ const repeat=await read(answerKey(id,f));if(repeat)entries.push(describe(repeat,'retest','学生本人课堂复测（旧分卷）'));
  if(f.id==='survey'){const row=await read(recallKey(id));if(row)entries.push(describe(row,'retrospective_pretest','回顾性前测 · 学生本人事后回忆（非真实前测）'));}
  for(const kind of preKinds){const row=await preLatest(id,kind,f);if(row)entries.push(describe(row,kind,({historical_pretest:'教师手动录入 · 历史前测',historical_previous_assessment:'教师手动录入 · 上次测评',late_measurement:'教师手动录入 · 其他时点'})[kind]));}
  return {id,form:publicForm(f),entries,original_reopen_count:original.filter(x=>x.assessment_id===f.id&&x.record_type==='reopen').length};
