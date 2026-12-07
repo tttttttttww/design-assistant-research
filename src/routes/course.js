@@ -86,6 +86,7 @@ router.post('/session/submit', async (req, res) => {
     const sid = String(req.body?.sessionId || '').toUpperCase();
     const settings = await cohortGuard(req, id, res); if (!settings) return;
     if (!settings.session_open || settings.active_session_id !== sid) return res.status(409).json({ error: '当前不是这个课次。' });
+    if(sid==='W12'){const prior=await researchService.getSessionRecord(id,'W11'),current=await researchService.getSessionRecord(id,'W12');if(!prior.artifacts?.reading11_design&&!current.artifacts?.reading12_design)return res.status(400).json({error:'请先上传自己的设计图纸。'});}
     if (getSessionConfig(sid)?.task_flow?.steps?.length) {
       return res.status(409).json({ error: '本课需要按任务阶段提交，请使用任务页面中的分阶段提交按钮。' });
     }
