@@ -104,6 +104,19 @@ const bundleModes=['recall','retest'];
 const bundleMode=req=>{const mode=String(req.params.mode||'');if(!bundleModes.includes(mode))throw fail('测评类型无效');return mode;};
 const bundleKey=(id,mode)=>'research-supervised-v1/measurement-bundle-v1/'+mode+'/'+id+'.json';
 const readBundle=(id,mode)=>read(bundleKey(id,mode));
+const COMPACT_BUNDLE_VERSION='compact-47-v1-20261207';
+const COMPACT_KNOWLEDGE_LABELS=[["请人工智能介绍常见的画笔固定方法，再选一种修改。","观察晃动的位置和情况，再根据发现的问题决定怎样求助。","把作品图片发给人工智能，请它推荐新的固定结构。"],["请人工智能解释支架稳定的原理，并介绍几种参考结构。","请人工智能根据现有材料选出最稳定的结构，再照其方案制作。","请人工智能生成完整方案，再修改其中部分结构。"],["请人工智能推荐较轻的材料，优先采用新建议。","先用金属夹完成制作，再根据使用效果决定是否更换。","比较加上金属夹后的总重量和固定效果，再决定是否采用。"],["根据自己装置的结构确定固定点位置，尝试修改并检查效果。","继续请人工智能介绍其他固定方法，收集更多建议后再决定。","参照人工智能的示例，在对应位置增加固定点，完成这部分制作。"],["怎样让手工制作中的材料连接更牢固？","除了胶带和双面胶，还有哪些常见的材料连接方法？","硬纸板和塑料片连接处容易脱落，试过胶带和双面胶，还有什么适合这两种材料的方法？"],["先请人工智能确认调整方案，再动手。","根据已有知识完成调整，遇到新困难再求助。","请人工智能提供其他调整方案，比较后再选择。"],["结合自己的材料条件，重新比较两种结构的适用性。","采用人工智能推荐的第一种结构，同时加强材料连接。","请人工智能再次推荐，根据新的推荐选择方案。"],["继续增加固定点，直到画笔不再转动。","请人工智能提供另一种固定方案，重新制作。","检查转动原因，结合实际情况调整之前的建议。"],["按之前的设计继续调整，希望通过更多尝试找到解决方法。","向人工智能说明失败情况和已尝试的方法，请它分析原因。","请人工智能提供能达到承重要求的完整纸桥设计，作为新制作方案。"],["请人工智能根据自己的设计生成一张规范的完整设计图。","请人工智能展示完整参考图，尽量按参考图的画法修改。","请人工智能说明怎样标注材料连接位置，并提供局部示例。"],["结合实际试用情况，比较两种佩戴位置的使用效果。","告诉人工智能同伴的反馈，请它决定最终佩戴位置。","优先保留原佩戴位置，因为同伴已经实际试用。"],["请人工智能推荐另一种连接方法，暂不考虑原建议。","理解原建议的连接原理，结合现有材料调整并检查效果。","选与推荐材料最相似的材料，按原步骤完成制作。"]];
+function compactBundleForm(form){
+ const k=form.items.slice(0,12),surveyPages=form.pages.filter(p=>p.ids.some(id=>!k.some(q=>q.id===id)));
+ const first=form.pages.find(p=>p.ids.includes(k[0].id)),pages=[];
+ for(let i=0;i<k.length;i+=4)pages.push({...first,ids:k.slice(i,i+4).map(q=>q.id)});
+ // Keep the original three survey constructs and their instructions separate.
+ const groups=[];
+ for(const p of surveyPages){const last=groups.at(-1);if(last&&last.instruction===p.instruction&&last.title===p.title)last.ids.push(...p.ids);else groups.push({...p,ids:[...p.ids]});}
+ for(const group of groups)for(let i=0;i<group.ids.length;i+=7)pages.push({...group,ids:group.ids.slice(i,i+7)});
+ const items=form.items.map((q,i)=>i<12?{...q,options:q.options.map((o,j)=>({...o,label:COMPACT_KNOWLEDGE_LABELS[i][j]}))}:q);
+ return {...form,items,pages,presentation_version:COMPACT_BUNDLE_VERSION};
+}
 const bundleForm=mode=>{
  const recall=mode==='recall';
  const k=publicForm(getForm('knowledge')),s=recall?recallForm():publicForm(getForm('survey'));
@@ -114,11 +127,12 @@ const bundleForm=mode=>{
 router.get('/supervised/bundle/:mode/:id',wrap(async req=>{
  const id=idOf(req),mode=bundleMode(req),row=await readBundle(id,mode);
  const legacy=mode==='recall'?Boolean(await read(recallKey(id))):(await Promise.all(FORMS.map(f=>read(answerKey(id,f))))).some(Boolean);
- return {id,mode,form:bundleForm(mode),complete:row?.complete===true,answered:row?.complete?47:0,legacy,saved_at:row?.saved_at||null};
+ const form=bundleForm(mode);return {id,mode,form:req.query?.display===COMPACT_BUNDLE_VERSION?compactBundleForm(form):{...form,presentation_version:'original-47'},complete:row?.complete===true,answered:row?.complete?47:0,legacy,saved_at:row?.saved_at||null};
 }));
 router.post('/supervised/bundle/:mode/:id',guard,wrap(async req=>{
  const id=idOf(req),mode=bundleMode(req),recall=mode==='recall',body=req.body||{},op=String(body.operation_id||'');
  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(op))throw fail('提交编号无效');
+ const presentation_version=body.presentation_version===COMPACT_BUNDLE_VERSION?COMPACT_BUNDLE_VERSION:body.presentation_version==='original-47'?'original-47':'unspecified';
  const input=body.responses,unknown=body.unknown_item_ids;
  if(!input||typeof input!=='object'||Array.isArray(input)||!Array.isArray(unknown)||new Set(unknown).size!==unknown.length||(!recall&&unknown.length))throw fail('答案格式无效');
  const itemIds=FORMS.flatMap(f=>f.items.map(i=>i.id));
@@ -130,9 +144,9 @@ router.post('/supervised/bundle/:mode/:id',guard,wrap(async req=>{
  for(const f of FORMS){
   const keys=f.items.map(i=>i.id),responses=validateResponses(f,Object.fromEntries(Object.entries(input).filter(([k])=>keys.includes(k))),!recall),missing=unknown.filter(k=>keys.includes(k));
   const stage=recall?(f.id==='knowledge'?'retrospective_hypothetical_choice_not_baseline_knowledge':'retrospective_pretest_not_contemporaneous'):'supervised_retest_current';
-  forms[f.id]={participant_id:id,assessment_id:f.id,instrument_version:f.version,measurement_stage:stage,administration:'teacher_supervised',entry_mode:recall?'student_self_response_retrospective':'student_self_response_supervised',reference_period:recall?'课程初期、系统学习人工智能求助方法之前':null,administered_date:actualDate,source_note:recall?(f.id==='knowledge'?'事后回忆当时可能的选择，非真实前测知识成绩，不计分':'学生本人事后回忆，非真实前测；频次回忆时段与后测不同'):'学生本人当前水平补测（47题完整答卷）',complete:true,responses,unknown_item_ids:missing,scores:(recall&&f.id==='knowledge')||missing.length?null:scoreForm(f,responses),operation_id:op,bundle_id:op,saved_at:now.toISOString()};
+  forms[f.id]={participant_id:id,assessment_id:f.id,instrument_version:f.version,presentation_version,measurement_stage:stage,administration:'teacher_supervised',entry_mode:recall?'student_self_response_retrospective':'student_self_response_supervised',reference_period:recall?'课程初期、系统学习人工智能求助方法之前':null,administered_date:actualDate,source_note:recall?(f.id==='knowledge'?'事后回忆当时可能的选择，非真实前测知识成绩，不计分':'学生本人事后回忆，非真实前测；频次回忆时段与后测不同'):'学生本人当前水平补测（47题完整答卷）',complete:true,responses,unknown_item_ids:missing,scores:(recall&&f.id==='knowledge')||missing.length?null:scoreForm(f,responses),operation_id:op,bundle_id:op,saved_at:now.toISOString()};
  }
- const record={participant_id:id,mode,complete:true,responses:input,unknown_item_ids:unknown,forms,operation_id:op,administered_date:actualDate,elapsed_seconds:Number.isFinite(elapsed)&&elapsed>=0&&elapsed<=7200?Math.round(elapsed):null,saved_at:now.toISOString()};
+ const record={participant_id:id,mode,presentation_version,complete:true,responses:input,unknown_item_ids:unknown,forms,operation_id:op,administered_date:actualDate,elapsed_seconds:Number.isFinite(elapsed)&&elapsed>=0&&elapsed<=7200?Math.round(elapsed):null,saved_at:now.toISOString()};
  await save(key,record);return {complete:true,saved_at:record.saved_at};
 }));
 async function exportBundles(mode){
