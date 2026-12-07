@@ -9,6 +9,7 @@ let state = null, chatOpened = false, sending = false, selectedChatImage = null,
 let activeW8Step = null, prototypeVersionIndexByKey = {}, peerGalleryPage = 0;
 let w8Iterating = false, w8IterationNoteText = '';
 let autoSaveTimer = null;
+let readingAiOpening = false;
 let saveChain = Promise.resolve();
 let aiDraftTrace = { active:false, startedAt:0, maxChars:0, editCount:0, leftLogged:false };
 let revisitTimer = null, revisitLogged = false;
@@ -234,7 +235,7 @@ function renderMessages(messages=[]) {
   const box = document.getElementById('messages');
   const requiredOnce = Boolean(state?.session?.ai_use_required_once);
   const lessonMin = Number(state?.session?.task_flow?.min_ai_exchanges_total || 0);
-  box.innerHTML = messages.length ? '' : `<div class="empty-chat" id="emptyChat"><h3>${requiredOnce?'本节需要实际使用AI助手':'AI设计助手'}</h3><p>${lessonMin>0?`最终提交前完成${lessonMin}轮AI问答。`:requiredOnce?'至少使用1次即可；什么时候使用、问什么、之后是否继续使用，由你自己决定。':'本节任务中可以使用AI设计助手，也可以不使用。'}</p></div>`;
+  box.innerHTML = messages.length ? '' : `<div class="empty-chat" id="emptyChat"><h3>${requiredOnce?'本节需要实际使用AI助手':'AI设计助手'}</h3><p>${lessonMin>0?`最终提交前完成${lessonMin}轮AI问答。`:requiredOnce?'至少使用1次即可；什么时候使用、问什么、之后是否继续使用，由你自己决定。':(isReading(state.session)?'请结合当前设计任务与人工智能交流，累计完成七轮完整问答后可提交。':'本节任务中可以使用AI设计助手，也可以不使用。')}</p></div>`;
   messages.forEach(m => addMessage(m.role, m.content, m.attachments || [], m));
   wireChatRevisit();
   const messageArea=document.getElementById('messages');
@@ -500,8 +501,9 @@ function chatPanel(){
   const chatImageEnabled=state.session.chat_image_enabled!==false;
   return `${reminder}<section class="card sticky-card ai-card"><div class="row between"><div><span class="eyebrow">${esc(variantLabel)}</span><h2>AI设计助手</h2></div><span class="badge">${['W11','W12'].includes(state.session.id)?'<span data-reading-count>完整对话 0 / 7 轮</span>':esc(flowBadge|| (requiredOnce?'本节至少使用1次':'可选'))}</span></div>
     ${variantBlocked?'<div class="notice warn">本节内容还在准备中，请稍等老师完成课堂设置。</div>':`<p class="small student-chat-intro">${state.session.id==='W8'?'遇到真实问题或需要判断同伴建议时，可以向AI讨论。':esc(policyText)}</p>
-    <button class="btn secondary" id="openAi">${state.record.first_ai_open_at?'继续使用AI':'打开AI助手'}</button>
+    <button type="button" class="btn secondary" id="openAi">${state.record.first_ai_open_at?'继续使用AI':'打开AI助手'}</button>
     <div id="chatBox" class="chat-embed ${chatOpened?'':'hidden'}">
+       ${reading?'<p class="small" id="readingAiStatus" role="status" aria-live="polite"></p>':''}
       ${state.participant.is_test?`<div class="chat-meta small" id="chatMeta">${id}测试预览｜首次打开：${fmtLatency(state.record.first_ai_open_latency_seconds)}｜首次发送：${fmtLatency(state.record.first_user_message_latency_seconds)}</div>`:''}
       <div class="messages compact-messages" id="messages"></div>
       <div id="thinking" class="spinner hidden">AI正在查看并回复……</div><div id="sendError" class="notice warn hidden"></div>
@@ -1430,7 +1432,57 @@ async function uploadArtifact(input){
     const currentChatBox=document.getElementById('message');if(currentChatBox&&pendingChatText)currentChatBox.value=pendingChatText;
   }catch(e){status.textContent=e.message;input.value='';}
 }
+// For the common reading transfer task, opening chat does not require an
+// additional task-save request. Serialize against existing record writes.
+async function openReadingAi(){
+  if(readingAiOpening||sending)return;
+  const sid=state.session.id, btn=document.getElementById('openAi');
+  const panel=document.getElementById('chatBox'), status=document.getElementById('readingAiStatus');
+  const input=document.getElementById('message'), sendBtn=document.getElementById('send');
+  if(!btn||!panel||!status||!input||!sendBtn)return;
+  if(state.session_locked||state.record.submitted_at||!state.settings?.session_open){
+    status.textContent='本阶段未开放、已结束或已提交，请联系老师或继续修改。';
+    panel.classList.remove('hidden');return;
+  }
+  readingAiOpening=true;
+  btn.disabled=true; input.disabled=true; sendBtn.disabled=true;
+  panel.classList.remove('hidden');
+  status.textContent='正在打开人工智能助手…';
+  btn.textContent='正在打开…';
+  const err=document.getElementById('sendError');
+  if(err)err.classList.add('hidden');
+  const slow=setTimeout(()=>{if(status.isConnected)status.textContent='正在等待服务器，请勿重复点击。';},8000);
+  let opened=false;
+  try{
+    // Keep the unsaved design in the existing local draft. Do not force an
+    // unrelated server-side field save as a condition of opening AI.
+    writeLocalDraft(collectFields());
+    const job=saveChain.then(()=>App.api('/chat/open',{method:'POST',body:JSON.stringify({participantId:id,sessionId:sid})}));
+    saveChain=job.catch(()=>{});
+    const r=await job;
+    if(state.session.id!==sid||!panel.isConnected)return;
+    chatOpened=true; opened=true;
+    state.record=r.record||state.record;state.chat_messages=r.messages||[];
+    renderMessages(state.chat_messages);updateChatMeta();markAiOpenStart();
+    status.textContent='人工智能助手已打开，可以开始对话。';
+    btn.textContent='继续使用人工智能';
+    if(!state.session_locked&&!state.record.submitted_at)input.focus();
+  }catch(e){
+    if(panel.isConnected){
+      status.textContent='打开失败：'+(e.message||'暂时无法连接')+'。可点击上方按钮重试。';
+      btn.textContent='重新打开人工智能';
+    }
+  }finally{
+    clearTimeout(slow);readingAiOpening=false;
+    if(panel.isConnected){
+      const writable=opened&&!state.session_locked&&!state.record.submitted_at;
+      input.disabled=!writable;sendBtn.disabled=!writable;btn.disabled=false;
+      if(writable){queueAutoSave();}
+    }
+  }
+}
 async function openAi(){
+  if(isReading(state.session))return openReadingAi();
   try{
     await persistCurrentFields({saveReason:'before_ai_open'});
     const r=await App.api('/chat/open',{method:'POST',body:JSON.stringify({participantId:id,sessionId:state.session.id})});
@@ -1457,7 +1509,8 @@ function selectChatImage(file){
   if(preview&&thumb){thumb.src=selectedChatImageUrl;preview.classList.remove('hidden');}
 }
 async function send(){
-  if(sending)return;
+  if(sending||readingAiOpening)return;
+  if(isReading(state.session)&&(!chatOpened||document.getElementById('send')?.disabled))return;
   const box=document.getElementById('message'),msg=box.value.trim();
   if(!msg){document.getElementById('sendError').textContent='请先写一句话，告诉AI你想让它帮你看什么。';document.getElementById('sendError').classList.remove('hidden');return;}
   sending=true; document.getElementById('send').disabled=true; document.getElementById('thinking').classList.remove('hidden'); document.getElementById('sendError').classList.add('hidden');
