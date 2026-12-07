@@ -489,13 +489,14 @@ function supportCardHtml(){
 }
 function chatPanel(){
   const reminder=state.ai_variant==='supported'?supportCardHtml():'';
+  const reading=['W11','W12'].includes(state.session?.id);
   if(state.session.ai_mode==='none') return `${reminder}<section class="card sticky-card"><span class="eyebrow">本节无需AI</span><h2>专注整理与反思</h2><p class="small">本节没有AI对话入口。</p></section>`;
   const variantBlocked=state.ai_variant==='unassigned';
   const variantLabel=state.participant.is_test ? `${id}测试预览` : 'AI设计助手';
   const requiredOnce=Boolean(state.session.ai_use_required_once);
   const activeFlowStep=state.session.task_flow?.steps?.find(x=>x.key===currentW8ChatStep());
   const flowBadge=state.session.task_flow?.min_ai_exchanges_total?`本节累计需${Number(state.session.task_flow.min_ai_exchanges_total)}轮完整对话`:activeFlowStep&&Number(activeFlowStep.min_ai_exchanges||0)>0?`本阶段至少${Number(activeFlowStep.min_ai_exchanges)}轮完整对话`:'';
-  const policyText=state.ai_variant==='supported'?(state.session.ai_instruction||'遇到困难时可以向AI求助。'):'你可以使用AI设计助手讨论今天的设计任务。';
+  const policyText=reading?'本次设计任务使用普通人工智能助手，累计完成七轮完整问答后可提交。':state.ai_variant==='supported'?(state.session.ai_instruction||'遇到困难时可以向AI求助。'):'你可以使用AI设计助手讨论今天的设计任务。';
   const chatImageEnabled=state.session.chat_image_enabled!==false;
   return `${reminder}<section class="card sticky-card ai-card"><div class="row between"><div><span class="eyebrow">${esc(variantLabel)}</span><h2>AI设计助手</h2></div><span class="badge">${['W11','W12'].includes(state.session.id)?'<span data-reading-count>完整对话 0 / 7 轮</span>':esc(flowBadge|| (requiredOnce?'本节至少使用1次':'可选'))}</span></div>
     ${variantBlocked?'<div class="notice warn">本节内容还在准备中，请稍等老师完成课堂设置。</div>':`<p class="small student-chat-intro">${state.session.id==='W8'?'遇到真实问题或需要判断同伴建议时，可以向AI讨论。':esc(policyText)}</p>
@@ -1286,7 +1287,11 @@ function render(){
   const s=state.session,r=state.record;
   document.body.dataset.coursePolish=/^W[1-8]$/.test(s.id)?'1':'0';
   document.body.classList.toggle('reading-transfer',isReading(s));
-  if(isReading(s)&&(!readingOpened||state.history_review_status?.survey_complete!==true)){readingHome(s);return;}
+  if(isReading(s)){
+    state.ai_variant='free';state.orientation=null;state.learning_gate='';state.task_gate='';state.support_card=null;
+    const oldReview=document.getElementById('designReviewLink');if(oldReview)oldReview.hidden=true;
+    if(!readingOpened||state.history_review_status?.survey_complete!==true){readingHome(s);return;}
+  }
   let reviewLink=document.getElementById("designReviewLink");
   if(s.id==="W10"&&!reviewLink){reviewLink=document.createElement("a");reviewLink.id="designReviewLink";reviewLink.className="btn secondary mini";reviewLink.href="/design-review.html";reviewLink.textContent="设计回顾";switchStudentBtn?.before(reviewLink);}
   if(reviewLink)reviewLink.hidden=s.id!=="W10";

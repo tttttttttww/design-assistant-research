@@ -249,6 +249,7 @@ class ResearchService {
   // Existing records remain on the bot variant ACTUALLY used; no retroactive
   // relabel, bot switch, or synthetic pre-lesson intervention record.
   async effectiveVariantFor(id, sid, participant = null) {
+    if(['W11','W12'].includes(sid))return 'free';
     const session = getSessionConfig(sid);
     const person = participant || await this.getParticipant(id);
     const planned = aiVariantFor({ session, condition:person.condition, isTest:person.is_test });
@@ -264,6 +265,7 @@ class ResearchService {
   }
 
   async orientationConfigFor(id, sid) {
+    if(['W11','W12'].includes(sid))return null;
     const session = getSessionConfig(sid);
     if (!session || !INTERVENTION_ORIENTATION[sid]) return null;
     const participant = await this.getParticipant(id);
@@ -651,6 +653,7 @@ class ResearchService {
     const participant = await this.getParticipant(id);
     const session = getSessionConfig(sid);
     if (!session) throw Object.assign(new Error('课次不存在'), { status: 404 });
+    if (['W11','W12'].includes(sid))return true;
     if (session.ai_mode === 'condition' && !participant.is_test && participant.condition === 'unassigned') {
       throw Object.assign(new Error('本节内容还在准备中，请稍等老师完成课堂设置。'), { status: 409 });
     }
@@ -1454,12 +1457,14 @@ class ResearchService {
       post: await this.questionnairePublicState(id, 'post'),
     };
     const ai_variant = await this.effectiveVariantFor(id,session.id,participant);
-    const orientation = await this.orientationPublicState(id, session.id);
+    const transfer=['W11','W12'].includes(session.id);
+    const orientation = transfer?null:await this.orientationPublicState(id, session.id);
     let task_gate = '';
     let learning_gate = '';
     if (session.require_questionnaire_before_task && !questionnaire.pre.submitted) task_gate = 'questionnaire_pre';
     else if (session.ai_mode === 'condition' && !participant.is_test && participant.condition === 'unassigned') task_gate = 'awaiting_assignment';
     if (!task_gate && orientation && !orientation.completed) learning_gate = 'orientation';
+    if(transfer){task_gate='';learning_gate='';}
     const record = (task_gate || learning_gate) ? await this.getSessionRecord(id, session.id) : await this.ensureStarted(id, session.id);
     if (!learning_gate && settings.questionnaire_enabled && session.questionnaire_after_submit && record.submitted_at && !questionnaire.post.submitted) task_gate = 'questionnaire_post';
     const chat = session.ai_mode === 'none' || task_gate || learning_gate ? null : await this.getChatSession(id, session.id);

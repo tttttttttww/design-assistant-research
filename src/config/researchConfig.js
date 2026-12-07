@@ -2240,7 +2240,9 @@ for(const s of [reading11,reading12]){
  s.ai_instruction='累计至少完成七轮完整的人工智能问答，再提交。可随时保存进度。';
  delete s.task_flow;delete s.condition_protocol;delete s.require_questionnaire_before_task;delete s.questionnaire_after_submit;
  delete s.resources;delete s.materials;delete s.mid_task_update;delete s.bonus_task;delete s.paired_artifacts;delete s.prototype_version_predecessors;
- s.ai_context_revision='reading-drawing-transfer-v2';
+ s.ai_context_revision='reading-drawing-transfer-v3-unscaffolded';
+ s.ai_mode='free';
+ delete INTERVENTION_SUPPORT_CARDS[s.id];
  delete INTERVENTION_ORIENTATION[s.id];
 }
 const presentationArchive=SESSIONS.find(s=>s.id==='W13');
@@ -2251,6 +2253,7 @@ SESSIONS.sort((a,b)=>Number(a.order)-Number(b.order));
 export function getSessionConfig(id) { return SESSIONS.find(s => s.id === id) || null; }
 
 export function aiVariantFor({ session, condition, isTest = false }) {
+  if (['W11','W12'].includes(session?.id)) return 'free';
   if (!session || session.ai_mode === 'none') return 'none';
   if (session.ai_mode === 'free') return 'free';
   if (session.ai_mode === 'condition') {

@@ -80,7 +80,7 @@ const rewrites=async id=>latest((await readRows(root(id)+'/rewrites/')).sort((a,
 const currentAnswers=rows=>latest(rows.filter(x=>String(x.schema_version)===REVIEW_SCHEMA&&validV2(x.answers,x.record_id===OVERALL_ID)));
 function completeReview(b,answers){return b.items.every(x=>Boolean(answers[x.record_id]))&&Boolean(answers[OVERALL_ID])}
 export async function reviewProgress(id){
- const b=await bank(id),answers=currentAnswers(await records(id)),allow=await rewriteAllowed(id),revisions=allow?await rewrites(id):{};
+ const b=await bank(id),answers=currentAnswers(await records(id)),settings=await research.getSettings(),allow=settings.active_session_id==='W10'&&await rewriteAllowed(id),revisions=allow?await rewrites(id):{};
  const survey_complete=completeReview(b,answers),rewrite_complete=!allow||!b.items.length||b.items.some(x=>Boolean(revisions[x.record_id]));
  return {survey_complete,rewrite_complete,complete:survey_complete&&rewrite_complete,total:b.items.length,answered:b.items.filter(x=>answers[x.record_id]).length,overall_complete:!!answers[OVERALL_ID],rewrite_allowed:allow,coverage:b.coverage};
 }
