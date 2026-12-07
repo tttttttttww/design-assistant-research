@@ -12,13 +12,69 @@ function bars(id,items){const n=$(id);n.replaceChildren();const max=Math.max(1,.
 function aggregate(r){const map=new Map();for(const x of r)for(const p of x.phases||[]){const k=courseLabel(x.sid)+' · '+p.phase;const a=map.get(k)||{label:k,user:0,assistant:0};a.user+=p.user;a.assistant+=p.assistant;map.set(k,a)}return [...map.values()]}
 function stageChart(good){const map=new Map();let unknownGroup=0;for(const r of good){for(const p of r.phases||[]){const s=catalog.sessions.find(x=>x.id===r.sid),stage=(s?.stages||[]).find(x=>x.key===p.phase),key=courseLabel(r.sid)+' · '+(stage?.label||p.phase);const row=map.get(key)||{label:key,sid:r.sid,A:0,B:0};if(['A','B'].includes(r.condition))row[r.condition]+=p.user;else unknownGroup+=p.user;map.set(key,row)}}const list=[...map.values()].filter(x=>x.A||x.B),root=$('stageCompare');root.replaceChildren();if(!list.length){root.append(el('p','','暂无可按历史组别比较的已读取消息。'));return}const max=Math.max(1,...list.flatMap(x=>[x.A,x.B]));for(const x of list){const col=el('div','phase-col'),bars=el('div','phase-pair');for(const [key,cls] of [['A','a'],['B','b']]){const slot=el('div','phase-slot'),bar=el('div','phase-bar '+cls);const available=good.some(r=>r.sid===x.sid&&r.condition===key);bar.style.height=(available?x[key]/max*100:0)+'%';bar.title=x.label+' · '+key+'组：'+(available?x[key]+'条已读取学生消息':'无可用组别记录');slot.append(el('span','phase-value',available?x[key]:'—'),bar);bars.append(slot)}col.append(bars,el('span','phase-label',x.label));root.append(col)}if(unknownGroup)root.append(el('p','phase-note','历史组别未记录：'+unknownGroup+'条学生消息，未纳入分组柱形图。'))}
 
-function renderClass(){show('classDemo',isDemo);const good=rows.filter(r=>r.status==='observed');const complete=rows.filter(r=>Number.isFinite(r.artifacts)&&!r.artifact_read_error);const participants=new Set(rows.filter(r=>r.started||r.submitted||r.status==='observed'||(r.artifacts||0)>0).map(r=>r.id));metrics('classMetrics',[['有记录学生',rows.length?participants.size:'—'],['学生消息',good.length?sum(good,'user'):'—'],['AI回复',good.length?sum(good,'assistant'):'—'],['作品版本',complete.length?sum(complete,'artifacts'):'—']]);stageChart(good);
+function renderClass(){show('classDemo',isDemo);const good=rows.filter(r=>r.status==='observed');const complete=rows.filter(r=>Number.isFinite(r.artifacts)&&!r.artifact_read_error);const participants=new Set(rows.filter(r=>r.started||r.submitted||r.status==='observed'||(r.artifacts||0)>0).map(r=>r.id));metrics('classMetrics',[['有记录学生（已读取）',rows.length?participants.size:'—'],['学生消息（可用）',good.length?sum(good,'user'):'—'],['AI回复（可用）',good.length?sum(good,'assistant'):'—'],['作品版本（可用）',complete.length?sum(complete,'artifacts'):'—']]);stageChart(good);
 bars('courseBars',selected.filter(s=>good.some(r=>r.sid===s)).map(s=>({label:courseLabel(s)+' · '+good.filter(r=>r.sid===s).length+'人',user:sum(good.filter(r=>r.sid===s),'user'),assistant:sum(good.filter(r=>r.sid===s),'assistant')})));bars('stageBars',aggregate(good));bars('groups',['A','B','未记录'].map(g=>{const a=good.filter(r=>g==='未记录'?!['A','B'].includes(r.condition):r.condition===g);return {label:g+' · '+a.length+'个可用学生课次',user:sum(a,'user'),assistant:sum(a,'assistant')}}).filter(a=>!a.label.includes(' · 0个可用学生课次')));
 const t=el('table'),h=el('tr');h.append(el('th','','编号'));for(const s of selected)h.append(el('th','',courseLabel(s)));t.append(h);for(const id of catalog.ids){const tr=el('tr');tr.append(el('th','',id));for(const sid of selected){const r=rows.find(x=>x.id===id&&x.sid===sid),td=el('td'),b=el('button','',!r?'…':['partial','read_error'].includes(r.status)?'!':r.user===null?'—':r.user);b.title=statusLabel(r);b.style.background=!r?'#eeeae0':['partial','read_error'].includes(r.status)?'#f4d7b8':r.user===null?'#e6e5df':['#e6efe3','#c4dec7','#8fb99a','#4c8968','#174f49'][Math.min(4,Math.floor((r.user||0)/3))];if(r?.user>=12)b.style.color='#fff';b.onclick=()=>{if(isDemo){$('student').value=id;tab('profile');demoProfile(id)}else location.href='/history-center.html?student='+encodeURIComponent(id)+'&session='+encodeURIComponent(sid)};td.append(b);tr.append(td)}t.append(tr)}$('heat').replaceChildren(t)}
 function courseLabel(sid){const s=catalog.sessions.find(x=>x.id===sid);return s&&TeacherLessonNames.number(s)!=null?'第'+TeacherLessonNames.number(s)+'节':sid}
 function chosen(){const scope=$('scope').value,ss=catalog.sessions.filter(s=>!s.archived);if(scope==='custom')return [...$('sessions').selectedOptions].map(x=>x.value);return ss.filter(s=>scope==='all'||scope==='main'&&s.actual_lesson>=3&&s.actual_lesson<=10||scope==='transfer'&&s.actual_lesson>=11&&s.actual_lesson<=12).map(s=>s.id)}
 $('scope').onchange=()=>{show('customSessions',$('scope').value==='custom')};$('stopClass').onclick=()=>{++run;$('loadClass').disabled=false;show('stopClass',false);status('已停止，保留已读取数据')};
-$('loadClass').onclick=async()=>{const s=chosen();if(!s.length){status('请至少选择一个课次');return}const n=++run;isDemo=false;rows=[];selected=s;renderClass();$('loadClass').disabled=true;show('stopClass',true);try{for(const sid of s){let start=0;while(start!==null){if(n!==run)return;const d=await api('/class/'+sid+'?start='+start);if(n!==run)return;rows.push(...d.rows);start=d.next;renderClass();status('已读取 '+rows.length+' / '+(s.length*30)+' 个学生课次')}}status('已读取 '+rows.length+'/'+(s.length*30)+' 个学生课次 · 异常 '+rows.filter(r=>['partial','read_error'].includes(r.status)).length+' · 作品读取异常 '+rows.filter(r=>r.artifact_read_error).length+' · 无消息对象 '+rows.filter(r=>['no_chat_objects','no_objects'].includes(r.status)).length)}catch(e){if(n===run)status(e.message+'；保留已读取部分')}finally{if(n===run){$('loadClass').disabled=false;show('stopClass',false)}}};
+const failedRow=(id,sid)=>({id,sid,status:'read_error',user:null,assistant:null,artifacts:null,phases:[]});
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function retryRead(path,n){for(let attempt=0;attempt<2;attempt++){if(n!==run)throw Error('读取已取消');try{return await api(path)}catch(e){if(attempt||n!==run)throw e;await wait(500)}}}
+async function recoverStudent(sid,id,n){
+ const prefix='/class/'+sid+'/parts/'+id+'?part=';
+ const r=failedRow(id,sid),parts=new Map();let meta=null,works=null,complete=false,count=0,user=0,assistant=0;
+ try{meta=await retryRead(prefix+'meta',n);Object.assign(r,{condition:meta.condition,variant:meta.variant,started:meta.started,submitted:meta.submitted})}catch(e){}
+ try{works=await retryRead(prefix+'works',n);r.artifacts=works.artifacts}catch(e){r.artifact_read_error=true}
+ try{
+  let start=0,fingerprint='';
+  while(start!==null){
+   if(n!==run)throw Error('读取已取消');
+   const d=await retryRead(prefix+'messages&start='+start+'&fingerprint='+encodeURIComponent(fingerprint),n);
+   if(!Number.isInteger(d.total)||!Number.isInteger(d.user)||!Number.isInteger(d.assistant)||!(d.next===null||Number.isInteger(d.next)&&d.next>start))throw Error('消息分批响应无效');
+   fingerprint=d.fingerprint;count=d.total;user+=d.user;assistant+=d.assistant;
+   for(const p of d.phases||[]){const x=parts.get(p.phase)||{phase:p.phase,user:0,assistant:0};x.user+=p.user;x.assistant+=p.assistant;parts.set(p.phase,x)}
+   start=d.next;
+  }
+  complete=true;
+ }catch(e){}
+ if(complete&&meta){
+  r.status=meta.expectedUser>user||meta.expectedAssistant>assistant?'partial':count?'observed':meta.hasRecord||(works?.artifacts||0)>0?'no_chat_objects':works?'no_objects':'read_error';
+  if(count||r.status==='partial'){r.user=user;r.assistant=assistant;r.phases=[...parts.values()]}
+ }
+ return r;
+}
+$('loadClass').onclick=async()=>{
+ const s=chosen();if(!s.length){status('请至少选择一个课次');return}
+ const n=++run;isDemo=false;rows=[];selected=s;renderClass();$('loadClass').disabled=true;show('stopClass',true);
+ const total=s.length*catalog.ids.length;
+ const progress=()=>{renderClass();status('已处理 '+rows.length+' / '+total+' 个学生课次 · 读取失败 '+rows.filter(r=>r.status==='read_error').length+' · 计数不一致 '+rows.filter(r=>r.status==='partial').length)};
+ try{
+  for(const sid of s){
+   for(let start=0;start<catalog.ids.length;start+=3){
+    if(n!==run)return;
+    const batchIds=catalog.ids.slice(start,start+3);
+    let batch=[];
+    try{const d=await api('/class/'+sid+'?start='+start+'&limit='+batchIds.length);batch=Array.isArray(d.rows)?d.rows:[]}catch(e){}
+    if(n!==run)return;
+    for(const id of batchIds){
+     if(n!==run)return;
+     let r=batch.find(x=>x.id===id&&x.sid===sid);
+     if(!r||r.status==='read_error'||r.artifact_read_error){
+      status('正在低负载补读 '+id+' · '+courseLabel(sid)+'（'+rows.length+'/'+total+'）');
+      const recovered=await recoverStudent(sid,id,n);
+      if(n!==run)return;
+      if(r&&r.status!=='read_error'&&recovered.status==='read_error'){
+       if(Number.isFinite(recovered.artifacts)){r.artifacts=recovered.artifacts;r.artifact_read_error=false}
+      }else r=recovered;
+     }
+     rows.push(r||failedRow(id,sid));progress();
+    }
+   }
+  }
+  status('读取结束 '+rows.length+'/'+total+' · 读取失败 '+rows.filter(r=>r.status==='read_error').length+' · 计数不一致 '+rows.filter(r=>r.status==='partial').length+' · 作品读取异常 '+rows.filter(r=>r.artifact_read_error).length+' · 无消息对象 '+rows.filter(r=>['no_chat_objects','no_objects'].includes(r.status)).length+'；失败和缺失未计入总数');
+ }finally{if(n===run){$('loadClass').disabled=false;show('stopClass',false)}}
+};
 $('csv').onclick=()=>{if(!rows.length)return;const a=[['数据来源','编号','课次','读取状态','历史组别','学生消息','AI回复','作品记录'],...rows.map(r=>[isDemo?'DEMO':'observed_read',r.id,r.sid,r.status,r.condition||'',r.user??'',r.assistant??'',r.artifacts??''])];const q=v=>'"'+String(v).replaceAll('"','""')+'"';const u=URL.createObjectURL(new Blob(['\uFEFF'+a.map(x=>x.map(q).join(',')).join('\r\n')],{type:'text/csv'}));const l=el('a');l.href=u;l.download=isDemo?'DEMO-learning-summary.csv':'learning-summary.csv';l.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
 function renderProfile(){show('profileDemo',profile.some(r=>r.demo));const valid=profile.filter(r=>r.status==='observed');metrics('profileMetrics',[['已读取课次',profile.length],['有提交时间',profile.filter(r=>r.submitted).length],['学生消息（可用）',valid.length?sum(valid,'user'):'—'],['作品记录',profile.some(r=>Number.isFinite(r.artifacts))?sum(profile,'artifacts'):'—']]);$('portfolio').replaceChildren();for(const r of profile){const c=el('article','lesson');c.append(el('span','eyebrow',courseLabel(r.sid)+' · '+statusLabel(r)),el('h3','',r.title||r.sid),el('p','',(r.variant||'AI模式未记录')+' ｜ 学生消息 '+(r.user??'—')+' ｜ 作品 '+(r.artifacts??'—')));for(const [title,entries] of [['任务记录',(r.fields||[]).map(x=>x.label+'：'+x.value)],['作品迭代',(r.works||[]).map(x=>x.label+' · '+(x.unknown?'顺序未知':x.version==null?'版本号未记录':'V'+x.version)+'\n'+(x.note||'未记录修改说明'))],['最近4条AI对话',(r.recent||[]).map(x=>(x.role==='user'?'学生：':'AI：')+x.content)]]){const d=el('details'),s=el('summary','',title+'（'+entries.length+'）');d.append(s);for(const x of entries)d.append(el('div','record',x));c.append(d)}if(!r.demo){const l=el('a','','查看原始证据 ↗');l.href='/evidence-studio.html?student='+encodeURIComponent(r.id)+'&session='+encodeURIComponent(r.sid);c.append(l);const h=el('a','','历史补充资料 ↗');h.href='/history-center.html?student='+encodeURIComponent(r.id)+'&session='+encodeURIComponent(r.sid);h.style.display='block';c.append(h)}$('portfolio').append(c)}}
 async function loadProfile(sids=catalog.sessions.filter(x=>!x.archived).map(x=>x.id)){const id=$('student').value,n=++run;profile=[];renderProfile();$('loadProfile').disabled=true;try{for(const sid of sids){if(n!==run)return;try{const r=await api('/profile/'+id+'/'+sid);if(n!==run)return;profile.push(r)}catch(e){if(n!==run)return;profile.push({id,sid,status:'read_error'})}renderProfile();status('个人档案 '+profile.length+'/'+sids.length)}status('个人档案读取结束；失败记录单列')}finally{$('loadProfile').disabled=false}}
