@@ -39,12 +39,15 @@ for(const n of [11,12]){
  const s=getSessionConfig('W'+n);
  assert.equal(s.ai_mode,'free');
  assert.equal(s.phase,'transfer');
- assert.ok(s.title.includes('辅助阅读装置'));
+ assert.equal(s.student_label,'辅助阅读装置设计');
  assert.equal(s.ai_use_required_once,false);
  assert.equal(aiVariantFor({session:s,condition:'A'}),'free');
  assert.equal(aiVariantFor({session:s,condition:'B'}),'free');
- assert.ok(s.artifacts.some(a=>a.key==='reading'+n+'_prototype'));
- assert.ok(s.fields.length>=3);
+ assert.deepEqual(s.artifacts.map(a=>a.key),['reading'+n+'_design']);
+ assert.equal(s.artifacts[0].version_book,true);
+ assert.ok(s.fields.length>=(n===11?3:2));
+ assert.ok(s.brief.join('').includes('纸质书籍'));
+ assert.equal(s.artifacts.some(a=>a.key.includes('prototype')),false);
  assert.equal(INTERVENTION_ORIENTATION[s.id],undefined);
 }
 assert.equal(getSessionConfig('W13').ai_mode,'none');
