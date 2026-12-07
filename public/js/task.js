@@ -236,9 +236,9 @@ function taskCard(s){
 
 function carryCard(carry){
   if(!carry) return '';
-  const values = Object.entries(carry.record.text_fields||{}).filter(([k,v])=>String(v||'').trim()&&(!isReading(state.session)||['reading11_need','reading11_problem','reading11_plan'].includes(k)));
-  const arts = isReading(state.session)?[carry.record.artifacts?.reading11_design].filter(Boolean):Object.values(carry.record.artifacts||{});
-  return `<details class="card compact"><summary><strong>查看上一阶段保存记录 · ${isReading(state.session)?'我的设计图纸':esc(carry.session.id)+' '+esc(carry.session.title)}</strong></summary><div class="section">${values.map(([k,v])=>`<div class="answer-block"><strong>${esc(isReading(state.session)?(carry.session.fields||[]).find(f=>f.key===k)?.label||'设计记录':k)}</strong><p>${esc(v)}</p></div>`).join('')||'<p class="small">上一阶段暂无文字记录。</p>'}${arts.length?`<div class="photo-grid">${arts.map(a=>`<img src="${artifactUrl(a, carry.session.id)}" alt="上一阶段图片">`).join('')}</div>`:''}</div></details>`;
+  const values = Object.entries(carry.record.text_fields||{}).filter(([k,v])=>String(v||'').trim()&&(!['W11','W12'].includes(state.session?.id)||['reading11_need','reading11_problem','reading11_plan'].includes(k)));
+  const arts = ['W11','W12'].includes(state.session?.id)?[carry.record.artifacts?.reading11_design].filter(Boolean):Object.values(carry.record.artifacts||{});
+  return `<details class="card compact"><summary><strong>查看上一阶段保存记录 · ${['W11','W12'].includes(state.session?.id)?'我的设计图纸':esc(carry.session.id)+' '+esc(carry.session.title)}</strong></summary><div class="section">${values.map(([k,v])=>`<div class="answer-block"><strong>${esc(['W11','W12'].includes(state.session?.id)?(carry.session.fields||[]).find(f=>f.key===k)?.label||'设计记录':k)}</strong><p>${esc(v)}</p></div>`).join('')||'<p class="small">上一阶段暂无文字记录。</p>'}${arts.length?`<div class="photo-grid">${arts.map(a=>`<img src="${artifactUrl(a, carry.session.id)}" alt="上一阶段图片">`).join('')}</div>`:''}</div></details>`;
 }
 
 function fieldHtml(f, value='', forceDisabled=false){
@@ -267,13 +267,13 @@ function artifactQuestionnaireHtml(a,versions,carryOptions,options){
   const disabled=(state.record.submitted_at||state.session_locked||artifactStepCompleted(a.key))?'disabled':'';
   const key=esc(a.key),priorKey=a.key==='l07_design_version'?'l06_design_version':a.key==='l07_prototype_overview'?'l06_prototype_versions':'';
   const hadPrevious=state.session?.id==='W7'&&a.key==='l07_prototype_overview'&&priorKey&&Boolean((state.carry_artifact_versions||{})[priorKey]?.length);
-  const readingPrevious=isReading(state.session)&&a.key==='reading12_design'&&Boolean(state.carry_artifact_versions?.reading11_design?.length);
+  const readingPrevious=['W11','W12'].includes(state.session?.id)&&a.key==='reading12_design'&&Boolean(state.carry_artifact_versions?.reading11_design?.length);
   const first=!versions.length&&!hadPrevious&&!readingPrevious;
   return `<div class="form version-questionnaire">
     <input type="hidden" data-artifact-kind="${first?'draft':'revision'}">
     <input type="hidden" data-artifact-status="${key}" value="${first?'first_version':'modified'}">
-    <label>${isReading(state.session)?(first?'说明这版图纸的设计想法':'说明修改了哪里以及原因'):(first?'这次做出了什么？（一句话）':'与上一版相比，具体改了什么？（一句话）')}
-      <textarea rows="2" data-artifact-note="${key}" maxlength="250" placeholder="${isReading(state.session)?'请根据自己的真实设计填写。':(first?'例如：做出了固定画笔的结构。':'例如：把原来的橡皮筋改成魔术贴。')}" ${disabled}></textarea></label>
+    <label>${['W11','W12'].includes(state.session?.id)?(first?'说明这版图纸的设计想法':'说明修改了哪里以及原因'):(first?'这次做出了什么？（一句话）':'与上一版相比，具体改了什么？（一句话）')}
+      <textarea rows="2" data-artifact-note="${key}" maxlength="250" placeholder="${['W11','W12'].includes(state.session?.id)?'请根据自己的真实设计填写。':(first?'例如：做出了固定画笔的结构。':'例如：把原来的橡皮筋改成魔术贴。')}" ${disabled}></textarea></label>
     <label>这次主要参考什么？<select data-artifact-source="${key}" ${disabled}>
       <option value="self">自己观察或测试</option>
       <option value="peer">同伴的建议</option>
@@ -308,7 +308,7 @@ function prototypeVersionPageHtml(versions, index, itemLabel='作品'){
   const bases=Array.isArray(v.change_bases)?v.change_bases:[];
   const roleLabels={not_used:'没有参考AI建议',direct_adopt:'直接采用',adapted:'调整后采用',inspired:'受到启发，形成不同方案',viewed_not_adopted:'看过但未采用',unsure:'不确定/无法判断'};
   const statusLabels={first_version:'首次原型版本',modified:'设计/结构发生修改',not_modified:'未改变设计，仅补充呈现',tested_no_change:'测试后暂未修改'};
-  return `<div class="prototype-page"><div class="prototype-page-meta"><strong>${esc(label)}</strong><span>${index+1} / ${versions.length}</span></div><img class="prototype-page-image" src="${artifactUrl(v)}" alt="${esc(label)}照片"><p class="small">上传时间：${esc(String(v.uploaded_at||'').slice(0,16))}</p>${v.modification_status?`<p class="small">版本性质：${esc(isReading(state.session)&&v.modification_status==='first_version'?'初始图纸':statusLabels[v.modification_status]||v.modification_status)}</p>`:''}${v.change_note?`<div class="answer-block"><strong>本版变化/制作状态</strong><p>${esc(v.change_note)}</p></div>`:''}${bases.length?`<p class="small">形成依据：${bases.map(esc).join('、')}</p>`:''}${v.ai_usage_role?`<p class="small">AI建议处理方式：${esc(roleLabels[v.ai_usage_role]||v.ai_usage_role)}</p>`:''}</div>`;
+  return `<div class="prototype-page"><div class="prototype-page-meta"><strong>${esc(label)}</strong><span>${index+1} / ${versions.length}</span></div><img class="prototype-page-image" src="${artifactUrl(v)}" alt="${esc(label)}照片"><p class="small">上传时间：${esc(String(v.uploaded_at||'').slice(0,16))}</p>${v.modification_status?`<p class="small">版本性质：${esc(['W11','W12'].includes(state.session?.id)&&v.modification_status==='first_version'?'初始图纸':statusLabels[v.modification_status]||v.modification_status)}</p>`:''}${v.change_note?`<div class="answer-block"><strong>本版变化/制作状态</strong><p>${esc(v.change_note)}</p></div>`:''}${bases.length?`<p class="small">形成依据：${bases.map(esc).join('、')}</p>`:''}${v.ai_usage_role?`<p class="small">AI建议处理方式：${esc(roleLabels[v.ai_usage_role]||v.ai_usage_role)}</p>`:''}</div>`;
 }
 function prototypeVersionBookHtml(a, meta){
   const versions=state.artifact_versions?.[a.key] || (meta?[meta]:[]);
@@ -321,7 +321,7 @@ function prototypeVersionBookHtml(a, meta){
   const carryId=state.carry_from?.session?.id||'';
   const carryVersions=Object.entries(state.carry_artifact_versions||{}).flatMap(([key,entries])=>entries.map((v,i)=>({...v,carry_key:key,ordinal:i+1})));
   const carryOptions=carryVersions.map(v=>`<option value="${esc(`${carryId}:${v.version_id}`)}">${esc(carryId)} · ${esc(v.carry_key)} · ${v.original_order_unknown?'旧图（顺序未知）':`第${v.ordinal}版`}</option>`).join('');
-  const previousKey=state.session?.id==='W7'?(a.key==='l07_prototype_overview'?'l06_prototype_versions':''):isReading(state.session)&&a.key==='reading12_design'?'reading11_design':'';
+  const previousKey=state.session?.id==='W7'?(a.key==='l07_prototype_overview'?'l06_prototype_versions':''):['W11','W12'].includes(state.session?.id)&&a.key==='reading12_design'?'reading11_design':'';
   const olderVersions=previousKey?(state.carry_artifact_versions?.[previousKey]||[]):[];
   const latestOlder=olderVersions.at(-1);
   const latestNumber=versions.at(-1)?.version_no||latestOlder?.version_no||0;
