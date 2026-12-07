@@ -42,8 +42,8 @@ function importedPairs(rows,sid){
  // Only explicit paired fields or stable interaction identifiers are accepted.
  const chat=rows.filter(x=>x.type==='chat'),out=[],groups=new Map();
  const val=(r,keys)=>{for(const k of keys)if(r[k]!=null&&String(r[k]).trim())return String(r[k]).trim();return ''};
- for(const x of chat){const r=x.record||{},prompt=val(r,['prompt','user_prompt','学生提问','提问内容']),reply=val(r,['reply','assistant_reply','AI回复','AI回答']);
- const rid=String(x.sha||'')+'|'+String(x.key||'');if(prompt&&reply){const u={role:'user',content:prompt,message_id:'import:'+rid+':user'},a={role:'assistant',content:reply,message_id:'import:'+rid+':assistant',created_at:val(r,['created_at','时间'])};out.push(...pairs([u,a],sid,'historical_import'));continue}
+ for(const x of chat){const r=x.record||{},prompt=val(r,['prompt','user_prompt','学生提问','提问内容','学生提问原文']),reply=val(r,['reply','assistant_reply','AI回复','AI回答','AI回复原文']);
+ const rid=String(x.sha||'')+'|'+String(x.key||'');if(prompt&&reply){const u={role:'user',content:prompt,message_id:'import:'+rid+':user'},a={role:'assistant',content:reply,message_id:'import:'+rid+':assistant',created_at:val(r,['created_at','时间','原始时间'])};out.push(...pairs([u,a],sid,'historical_import'));continue}
  const key=val(r,['interaction_id','问答编号','交互编号']),role=val(r,['role','角色','发言者']).toLowerCase(),content=val(r,['content','message_text','消息内容','对话内容']);if(!key||!content)continue;
  const normalized=['user','student','学生','用户'].includes(role)?'user':['assistant','ai','助手'].includes(role)?'assistant':'';
  if(!normalized)continue;const g=groups.get(key)||[];g.push({role:normalized,content,message_id:val(r,['message_id','消息编号'])||'import:'+rid,interaction_id:key,created_at:val(r,['created_at','时间'])});groups.set(key,g);
@@ -113,8 +113,9 @@ export function installDesignReview(router){
  router.get('/design-review-admin/common-survey/:id',requireAdmin,handle(async req=>{
   const id=normalizeParticipantId(req.params.id);
   if(!ids.includes(id))throw fail('请指定正式学生编号（S01—S30）');
-  const [b,answerRows,raw]=await Promise.all([read(root(id)+'/bank-v2.json').then(v=>v||read(root(id)+'/bank.json')),readRows(root(id)+'/answers/'),read('participants/'+id+'/sessions/W10/record.json')]);
-  return {participant_id:id,condition_at_time:raw?.condition_at_time||'',ai_variant:raw?.ai_variant||'',bank:b,records:answerRows.filter(x=>!x.is_test&&String(x.schema_version)===REVIEW_SCHEMA&&validV2(x.answers,x.record_id===OVERALL_ID))};
+  const [b,answerRows,raw,chat,orientation,person]=await Promise.all([read(root(id)+'/bank-v2.json').then(v=>v||read(root(id)+'/bank.json')),readRows(root(id)+'/answers/'),read('participants/'+id+'/sessions/W10/record.json'),read('participants/'+id+'/sessions/W10/chat/session.json'),read('participants/'+id+'/sessions/W10/orientation.json'),research.getParticipantReadOnly(id)]);
+  const variant=['free','supported'].includes(raw?.ai_variant)?raw.ai_variant:chat?.started_at&&['free','supported'].includes(chat.ai_variant)?chat.ai_variant:'';
+  return {participant_id:id,condition_at_time:raw?.condition_at_time||'',condition_source:raw?.condition_at_time?'W10任务记录':'未记录',ai_variant:variant,variant_source:variant?(variant===raw?.ai_variant?'W10任务记录':'W10聊天会话'):'未记录',current_condition:['A','B'].includes(person.condition)?person.condition:'',orientation_mode:orientation?.mode||'',bank:b,records:answerRows.filter(x=>!x.is_test&&String(x.schema_version)===REVIEW_SCHEMA&&validV2(x.answers,x.record_id===OVERALL_ID)),raw_answer_count:answerRows.length};
  }));
  router.get('/design-review-admin/export',requireAdmin,handle(async req=>{
   const id=normalizeParticipantId(req.query?.participant_id);
