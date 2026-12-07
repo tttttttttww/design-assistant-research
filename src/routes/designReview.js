@@ -109,6 +109,13 @@ export function installDesignReview(router){
   if(old){if(String(old.schema_version)!==REVIEW_SCHEMA||old.record_id!==record_id||JSON.stringify(old.answers)!==JSON.stringify(answers))throw fail('保存编号冲突，请刷新。',409);return old;}
   return write(key,{participant_id:id,session_id:'W10',administered_session_id:(await research.getSettings()).active_session_id,record_id,source_session_id:item?.source_session_id||null,user_message_id:item?.user_message_id||null,assistant_message_id:item?.assistant_message_id||null,answers,operation_id:op,saved_at:new Date().toISOString(),schema_version:REVIEW_SCHEMA,skipped_fields:item&&answers.actions===undefined?['actions']:[],is_test:!ids.includes(id)});
  }));
+ // Independent read-only export of the common two-question survey, never the supported-only rewrites.
+ router.get('/design-review-admin/common-survey/:id',requireAdmin,handle(async req=>{
+  const id=normalizeParticipantId(req.params.id);
+  if(!ids.includes(id))throw fail('请指定正式学生编号（S01—S30）');
+  const [b,answerRows,raw]=await Promise.all([read(root(id)+'/bank-v2.json').then(v=>v||read(root(id)+'/bank.json')),readRows(root(id)+'/answers/'),read('participants/'+id+'/sessions/W10/record.json')]);
+  return {participant_id:id,condition_at_time:raw?.condition_at_time||'',ai_variant:raw?.ai_variant||'',bank:b,records:answerRows.filter(x=>!x.is_test&&String(x.schema_version)===REVIEW_SCHEMA&&validV2(x.answers,x.record_id===OVERALL_ID))};
+ }));
  router.get('/design-review-admin/export',requireAdmin,handle(async req=>{
   const id=normalizeParticipantId(req.query?.participant_id);
   if(!ids.includes(id))throw fail('请指定正式学生编号（S01—S30）');
