@@ -41,6 +41,7 @@ for(const n of [11,12]){
  assert.equal(s.phase,'transfer');
  assert.equal(s.student_label,'辅助阅读装置设计');
  assert.equal(s.ai_use_required_once,false);
+ assert.equal(s.transfer_min_ai_exchanges,7);
  assert.equal(aiVariantFor({session:s,condition:'A'}),'free');
  assert.equal(aiVariantFor({session:s,condition:'B'}),'free');
  assert.deepEqual(s.artifacts.map(a=>a.key),['reading'+n+'_design']);

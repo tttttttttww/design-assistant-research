@@ -186,7 +186,26 @@ function writeLocalDraft(fields){
 }
 function clearLocalDraft(){ try { const key=draftKey(); if(key) sessionStorage.removeItem(key); } catch {} }
 function displayTextFields(){ return { ...(state?.record?.text_fields||{}), ...readLocalDraft() }; }
+function countReadingExchanges(messages=[]){
+ const pairs=new Map();
+ for(const m of messages){
+  const key=String(m?.interaction_id||'');
+  if(!key||m.request_failed||!['user','assistant'].includes(m.role)||!String(m.content||'').trim())continue;
+  if(!pairs.has(key))pairs.set(key,new Set());
+  pairs.get(key).add(m.role);
+ }
+ return [...pairs.values()].filter(x=>x.has('user')&&x.has('assistant')).length;
+}
+function updateReadingProgress(){
+ if(!['W11','W12'].includes(state?.session?.id))return;
+ const required=Number(state.session.transfer_min_ai_exchanges||7),count=Number(state.transfer_prior_exchange_count||0)+countReadingExchanges(state.chat_messages||[]);
+ const label='完整对话 '+count+' / '+required+' 轮'+(count>=required?' · 已达到提交要求':' · 还需 '+(required-count)+' 轮');
+ for(const node of document.querySelectorAll('[data-reading-count]'))node.textContent=label;
+ const button=document.getElementById('readingSubmit');if(button)button.disabled=Boolean(state.record.submitted_at||state.session_locked||count<required);
+}
+
 function updateChatMeta(){
+  updateReadingProgress();
   const meta=document.getElementById('chatMeta');
   if(meta && state?.participant?.is_test){
     meta.textContent=`${id}测试预览｜首次打开：${fmtLatency(state.record.first_ai_open_latency_seconds)}｜首次发送：${fmtLatency(state.record.first_user_message_latency_seconds)}`;
@@ -478,7 +497,7 @@ function chatPanel(){
   const flowBadge=state.session.task_flow?.min_ai_exchanges_total?`本节累计需${Number(state.session.task_flow.min_ai_exchanges_total)}轮完整对话`:activeFlowStep&&Number(activeFlowStep.min_ai_exchanges||0)>0?`本阶段至少${Number(activeFlowStep.min_ai_exchanges)}轮完整对话`:'';
   const policyText=state.ai_variant==='supported'?(state.session.ai_instruction||'遇到困难时可以向AI求助。'):'你可以使用AI设计助手讨论今天的设计任务。';
   const chatImageEnabled=state.session.chat_image_enabled!==false;
-  return `${reminder}<section class="card sticky-card ai-card"><div class="row between"><div><span class="eyebrow">${esc(variantLabel)}</span><h2>AI设计助手</h2></div><span class="badge">${esc(flowBadge|| (requiredOnce?'本节至少使用1次':'可选'))}</span></div>
+  return `${reminder}<section class="card sticky-card ai-card"><div class="row between"><div><span class="eyebrow">${esc(variantLabel)}</span><h2>AI设计助手</h2></div><span class="badge">${['W11','W12'].includes(state.session.id)?'<span data-reading-count>完整对话 0 / 7 轮</span>':esc(flowBadge|| (requiredOnce?'本节至少使用1次':'可选'))}</span></div>
     ${variantBlocked?'<div class="notice warn">本节内容还在准备中，请稍等老师完成课堂设置。</div>':`<p class="small student-chat-intro">${state.session.id==='W8'?'遇到真实问题或需要判断同伴建议时，可以向AI讨论。':esc(policyText)}</p>
     <button class="btn secondary" id="openAi">${state.record.first_ai_open_at?'继续使用AI':'打开AI助手'}</button>
     <div id="chatBox" class="chat-embed ${chatOpened?'':'hidden'}">
@@ -1295,9 +1314,10 @@ function render(){
   document.getElementById('app').innerHTML=`
     <div class="course-header ${isW8Flow?'hidden':''}"><span class="eyebrow">${esc(s.student_label||s.title)}</span><div class="row between"><div><h1>${esc(s.title)}</h1><p>${esc(s.subtitle)}</p></div>${state.session_locked?'<span class="badge big">教师已结束本阶段</span>':r.submitted_at?'<span class="badge big">已标记完成</span>':''}</div></div>
     <div class="course-grid ${s.id==='W8'?'student-simple-grid':''}"><div class="course-main">${s.id==='W10'?`<section class="card" id="historyReviewCard"><h2>历史AI帮助回顾</h2><p id="historyReviewProgress" class="small">正在读取回顾进度…</p><a class="btn orange" href="/design-review.html">进入回顾任务</a></section>`:''}${isW8Flow?'':isReading(s)?readingBrief(s):taskCard(s)}${isW8Flow?'':carryCard(state.carry_from)}
-      ${isW8Flow?`<form id="taskForm" class="form">${s.id==='W8'?weeklyTaskFlowHtml(s,r):lessonWizardHtml(s,r)}</form>`:`<section class="card"><span class="eyebrow">我的任务记录</span><h2>边做边记录，内容会及时自动保存</h2><p class="small">今天没做完就点“保存进度并退出”，下次老师继续开放本任务时，用同一编号和姓名进入即可接着做。完成按钮只是标记你认为本阶段已完成；在老师统一结束并锁定前，即使误点，也可以回来继续修改。</p>${state.session_locked?'<div class="notice"><strong>本阶段已由老师结束并锁定。</strong>现在可以查看已有记录，但不能继续修改。</div>':r.submitted_at?'<div class="notice"><strong>你已将本阶段标记为完成。</strong>如需继续修改，请点击“继续修改”。</div>':''}<form id="taskForm" class="form">${taskFieldsHtml(s)}${bonusTaskHtml(s)}<div class="artifact-list">${s.artifacts.map(a=>artifactHtml(a,r.artifacts?.[a.key])).join('')}</div><div id="saveStatus" class="small"></div><div class="row">${r.submitted_at&&!state.session_locked?'<button type="button" class="btn secondary" id="reopenSession">继续修改</button>':`<button type="button" class="btn secondary" id="saveAndExit" ${state.session_locked?'disabled':''}>保存进度并退出</button><button type="submit" class="btn orange" ${(r.submitted_at||state.session_locked)?'disabled':''}>${state.session_locked?'教师已结束本阶段':'完成本阶段'}</button>`}</div></form></section>`}
+      ${isW8Flow?`<form id="taskForm" class="form">${s.id==='W8'?weeklyTaskFlowHtml(s,r):lessonWizardHtml(s,r)}</form>`:`<section class="card"><span class="eyebrow">我的任务记录</span><h2>边做边记录，内容会及时自动保存</h2><p class="small">今天没做完就点“保存进度并退出”，下次老师继续开放本任务时，用同一编号和姓名进入即可接着做。完成按钮只是标记你认为本阶段已完成；在老师统一结束并锁定前，即使误点，也可以回来继续修改。</p>${state.session_locked?'<div class="notice"><strong>本阶段已由老师结束并锁定。</strong>现在可以查看已有记录，但不能继续修改。</div>':r.submitted_at?'<div class="notice"><strong>你已将本阶段标记为完成。</strong>如需继续修改，请点击“继续修改”。</div>':''}<form id="taskForm" class="form">${taskFieldsHtml(s)}${bonusTaskHtml(s)}<div class="artifact-list">${s.artifacts.map(a=>artifactHtml(a,r.artifacts?.[a.key])).join('')}</div><div id="saveStatus" class="small"></div>${isReading(s)?'<div class="notice"><strong data-reading-count>完整对话 0 / 7 轮</strong><p class="small">至少完成七轮完整问答才可提交。历史任务对话不计入；可以先保存进度。</p></div>':''}<div class="row">${r.submitted_at&&!state.session_locked?'<button type="button" class="btn secondary" id="reopenSession">继续修改</button>':`<button type="button" class="btn secondary" id="saveAndExit" ${state.session_locked?'disabled':''}>保存进度并退出</button><button type="submit" ${isReading(s)?'id="readingSubmit"':''} class="btn orange" ${(r.submitted_at||state.session_locked)?'disabled':''}>${state.session_locked?'教师已结束本阶段':'完成本阶段'}</button>`}</div></form></section>`}
     </div><aside class="course-side">${chatPanel()}</aside></div>`;
   wire();
+  if(isReading(s))updateReadingProgress();
   if(s.id==='W10')refreshHistoryReviewProgress();
   if(isReading(s)){const root=document.getElementById('app');const b=document.createElement('button');b.type='button';b.className='btn ghost';b.textContent='← 返回我的任务';b.onclick=async()=>{try{await persistCurrentFields({saveReason:'reading_home'});readingOpened=false;render();window.scrollTo(0,0);}catch(e){alert(e.message);}};root.prepend(b);const side=root.querySelector('.course-side');if(side){const walker=document.createTreeWalker(side,NodeFilter.SHOW_TEXT);let n;while(n=walker.nextNode())n.nodeValue=n.nodeValue.replaceAll('AI','人工智能').replaceAll('原型照片','设计图纸');side.querySelectorAll('[placeholder]').forEach(x=>x.placeholder=x.placeholder.replaceAll('AI','人工智能'));}root.querySelectorAll('.prototype-book-card').forEach(box=>{const walker=document.createTreeWalker(box,NodeFilter.SHOW_TEXT);let n;while(n=walker.nextNode())n.nodeValue=n.nodeValue.replaceAll('AI','人工智能').replaceAll('原型','图纸');});}
   window.CourseWorkspace?.mount(s);
@@ -1471,7 +1491,7 @@ function wire(){
   document.querySelectorAll('[data-artifact]').forEach(x=>x.onchange=()=>uploadArtifact(x));
   if(document.getElementById('saveAndExit'))document.getElementById('saveAndExit').onclick=saveAndExit;
   if(document.getElementById('reopenSession'))document.getElementById('reopenSession').onclick=async()=>{try{await App.api('/session/reopen',{method:'POST',body:JSON.stringify({participantId:id,sessionId:state.session.id})});await load();}catch(x){alert(x.message);}};
-  document.getElementById('taskForm').onsubmit=async e=>{e.preventDefault();if(state.session_locked)return;if(state.session.task_flow)return;if(!confirm('确认将本阶段标记为“已完成”吗？\n\n如果今天还没做完，请选择“取消”，再点“保存进度并退出”。\n\n即使误点，在老师统一结束并锁定本阶段前，你仍可以回来点击“继续修改”。'))return;try{cancelQueuedAutoSave();await saveChain;markAiDraftLeft('session_mark_complete');await App.api('/session/submit',{method:'POST',body:JSON.stringify({participantId:id,sessionId:state.session.id,textFields:collectFields(),saveContext:saveContext('mark_complete')})});clearLocalDraft();await load();}catch(x){alert(x.message);}};
+  document.getElementById('taskForm').onsubmit=async e=>{e.preventDefault();if(state.session_locked)return;if(state.session.task_flow)return;if(isReading(state.session)&&Number(state.transfer_prior_exchange_count||0)+countReadingExchanges(state.chat_messages||[])<Number(state.session.transfer_min_ai_exchanges||7)){alert('请先完成至少七轮完整的人工智能问答，也可以保存进度。');return;}if(!confirm('确认将本阶段标记为“已完成”吗？\n\n如果今天还没做完，请选择“取消”，再点“保存进度并退出”。\n\n即使误点，在老师统一结束并锁定本阶段前，你仍可以回来点击“继续修改”。'))return;try{cancelQueuedAutoSave();await saveChain;markAiDraftLeft('session_mark_complete');await App.api('/session/submit',{method:'POST',body:JSON.stringify({participantId:id,sessionId:state.session.id,textFields:collectFields(),saveContext:saveContext('mark_complete')})});clearLocalDraft();await load();}catch(x){alert(x.message);}};
   if(document.getElementById('revealUpdate'))document.getElementById('revealUpdate').onclick=revealMidTaskUpdate;
   if(document.getElementById('revealBonus'))document.getElementById('revealBonus').onclick=revealBonusTask;
   if(document.getElementById('revealBonusUpdate'))document.getElementById('revealBonusUpdate').onclick=revealBonusUpdate;

@@ -2236,6 +2236,8 @@ Object.assign(reading12,{
  ai_public_context:{task:READING_TASK,stage:'图纸修改、迭代优化与最终设计说明，不制作或测试实物',public_constraints:READING_CONSTRAINTS},
 });
 for(const s of [reading11,reading12]){
+ s.transfer_min_ai_exchanges=7;
+ s.ai_instruction='累计至少完成七轮完整的人工智能问答，再提交。可随时保存进度。';
  delete s.task_flow;delete s.condition_protocol;delete s.require_questionnaire_before_task;delete s.questionnaire_after_submit;
  delete s.resources;delete s.materials;delete s.mid_task_update;delete s.bonus_task;delete s.paired_artifacts;delete s.prototype_version_predecessors;
  s.ai_context_revision='reading-drawing-transfer-v2';

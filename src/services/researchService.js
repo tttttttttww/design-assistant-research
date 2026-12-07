@@ -1,3 +1,4 @@
+import {countReadingExchanges} from '../utils/readingExchange.js';
 import { randomUUID } from 'node:crypto';
 import { storageService } from './storageService.js';
 import { reviewsByAuthor, peerReviewCandidates } from './peerReviewService.js';
@@ -1173,7 +1174,12 @@ class ResearchService {
     if (missingField) throw Object.assign(new Error(`请先完成：${missingField.label}`), { status: 400 });
     const missingArtifact = config.artifacts.find(a => a.required && !r.artifacts[a.key]);
     if (missingArtifact) throw Object.assign(new Error(`请先完成：${missingArtifact.label}`), { status: 400 });
-    if (config.ai_use_required_once) {
+    if (Number(config.transfer_min_ai_exchanges)>0) {
+      const sources=sid==='W12'?['W11','W12']:[sid];
+      const count=(await Promise.all(sources.map(async x=>countReadingExchanges(await this.getMessages(id,x))))).reduce((a,b)=>a+b,0);
+      if(count<config.transfer_min_ai_exchanges){await this.appendEvent(id,sid,'ai_required_exchange_missing_at_submit',{required:config.transfer_min_ai_exchanges,completed:count});throw Object.assign(new Error('请先完成至少'+config.transfer_min_ai_exchanges+'轮完整的人工智能问答（目前'+count+'轮），也可以先保存进度。'),{status:400});}
+      r.ai_requirement_met=true;
+    } else if (config.ai_use_required_once) {
       const msgs=await this.getMessages(id,sid);
       const hasExchange=msgs.some((m,i)=>m.role==='user' && msgs.slice(i+1).some(a=>a.role==='assistant' && (a.interaction_id && a.interaction_id===m.interaction_id || !a.interaction_id)));
       if (!hasExchange) {
@@ -1459,6 +1465,7 @@ class ResearchService {
     const chat = session.ai_mode === 'none' || task_gate || learning_gate ? null : await this.getChatSession(id, session.id);
     const messages = session.ai_mode === 'none' || task_gate || learning_gate ? [] : await this.getMessages(id, session.id);
     const task_progress = session.task_flow ? await this.getTaskFlowState(id, session.id, session.task_flow) : null;
+    const transfer_prior_exchange_count=session.id==='W12'?countReadingExchanges(await this.getMessages(id,'W11')):0;
     let carry = null;
     if (session.carry_from) carry = await this.getSessionRecord(id, session.carry_from);
     const publicParticipant = { ...participant };
@@ -1474,7 +1481,7 @@ class ResearchService {
     };
     return {
       settings, participant: publicParticipant, session: publicSession(session), session_locked, record, questionnaire, task_gate, learning_gate, orientation,
-      support_card: null, task_progress,
+      support_card: null, task_progress, transfer_prior_exchange_count,
       artifact_versions: await this.getArtifactVersions(id, session.id, record),
       carry_artifact_versions: carry ? await this.getArtifactVersions(id,session.carry_from,carry) : {},
       ai_variant,
