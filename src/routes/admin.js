@@ -1150,6 +1150,38 @@ router.get('/export/orientation-activities.csv',requireAdmin,async(req,res)=>{
  }catch(e){res.status(500).json({error:e.message||'导出活动记录失败'});}
 });
 
+// Read-only export of actual experimental-group personal help reflections.
+router.get('/export/historical-help-reflections.csv',requireAdmin,async(req,res)=>{
+ try{
+  const rows=[];
+  const columns=['participant_id','grade','condition_at_time','ai_variant','session_id','record_source','activity_key','completed_at','saved_at','selected_message_ref','original_dialogue_json','linked_actual_ai_reply','reflection_difficulty','reflection_reply_review','revised_help_question','reflection_reason','no_history_reason','no_history_reason_detail','prior_chat_count','has_prior_history','review_previous_session_id','verified_reply_exists'];
+  const present=(a,keys)=>keys.some(k=>a[k]!=null&&String(a[k]).trim()!=='');
+  const orientationKeys=['personal_ref','reflection_source','reflection_difficulty','reflection_reply_review','revised_question','reflection_reason','no_history_reason','no_history_reason_detail'];
+  const lessonKeys=['lesson_review_reference','lesson_review_use','lesson_review_next','lesson_no_history_reason'];
+  for(const id of formalIds()){
+   const p=await researchService.getParticipant(id);
+   for(const sid of ['W4','W5','W6','W7','W8','W9','W10','W14','W15']){
+    const [o,record]=await Promise.all([researchService.getOrientation(id,sid),researchService.getSessionRecord(id,sid)]);
+    const common={participant_id:id,grade:p.grade||'',condition_at_time:record.condition_at_time||'',session_id:sid};
+    const a=o?.answers||{};
+    if(o?.mode==='supported'&&present(a,orientationKeys)){
+     rows.push({...common,ai_variant:'supported',record_source:'prior_dialogue_orientation',activity_key:o.orientation_key||'',completed_at:o.completed_at||'',saved_at:o.saved_at||'',selected_message_ref:a.personal_ref||'',original_dialogue_json:JSON.stringify(o.displayed_cards||[]),reflection_difficulty:a.reflection_difficulty||'',reflection_reply_review:a.reflection_reply_review||'',revised_help_question:a.revised_question||'',reflection_reason:a.reflection_reason||'',no_history_reason:a.no_history_reason||'',no_history_reason_detail:a.no_history_reason_detail||'',prior_chat_count:a.prior_chat_count??o.prior_chat_count??'',has_prior_history:typeof o.has_prior_history==='boolean'?String(o.has_prior_history):'',review_previous_session_id:o.previous_session_id||a.previous_session_id||''});
+    }
+    const f=record.text_fields||{};
+    // The review fields are exclusive to the supported UI; exclude explicit non-supported records.
+    const supported=record.ai_variant==='supported'||(!record.ai_variant&&o?.mode==='supported');
+    if(['W6','W7','W8','W9','W10','W14','W15'].includes(sid)&&supported&&present(f,lessonKeys)){
+     const messages=await researchService.getMessages(id,sid);
+     const ref=String(f.lesson_review_reference||'');
+     const linked=messages.find(m=>m.role==='assistant'&&m.message_id===ref);
+     rows.push({...common,ai_variant:'supported',record_source:'same_lesson_personal_review',completed_at:record.submitted_at||'',saved_at:record.saved_at||'',selected_message_ref:ref,linked_actual_ai_reply:linked?.content||'',reflection_reply_review:f.lesson_review_use||'',revised_help_question:f.lesson_review_next||'',no_history_reason:f.lesson_no_history_reason||'',verified_reply_exists:ref?String(Boolean(linked)):''});
+    }
+   }
+  }
+  sendCsv(res,'historical_help_reflections.csv',columns,rows);
+ }catch(e){res.status(500).json({error:e.message||'导出历史求助回顾失败'});}
+});
+
 router.get('/export/download-test.csv',requireAdmin,async(req,res)=>{
  sendCsv(res,'download_test.csv',['check','generated_at','tip'],[{check:'OK',generated_at:new Date().toISOString(),tip:'能实际在下载目录找到并打开本CSV，再尝试正式统计CSV和逐课历史ZIP。'}]);
 });
