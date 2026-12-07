@@ -17,7 +17,8 @@ const error=(s,status=400)=>Object.assign(Error(s),{status});
 async function strictMessages(prefix){const keys=await storage.listObjects(prefix+'chat/messages/');const rows=[];for(let i=0;i<keys.length;i+=5){const part=await Promise.all(keys.slice(i,i+5).map(async k=>{const raw=await storage.getObject(k.key);if(!raw)throw Error('Message object missing after listing');return JSON.parse(raw)}));rows.push(...part)}return rows.sort((a,b)=>Number(a.message_index||0)-Number(b.message_index||0))}
 async function readOne(id,s,detail=false){
  const prefix='participants/'+id+'/sessions/'+s.id+'/';
- const [raw,messages,chat,workResult]=await Promise.all([storage.getObject(prefix+'record.json'),strictMessages(prefix),research.getChatSession(id,s.id),Promise.resolve().then(()=>research.getArtifactVersions(id,s.id)).then(value=>({value})).catch(()=>({error:true,value:{}}))]);const versions=workResult.value;
+ const rawPromise=storage.getObject(prefix+'record.json');
+ const [raw,messages,chat,workResult]=await Promise.all([rawPromise,strictMessages(prefix),research.getChatSession(id,s.id),rawPromise.then(raw=>research.getArtifactVersions(id,s.id,raw?JSON.parse(raw):{})).then(value=>({value})).catch(()=>({error:true,value:{}}))]);const versions=workResult.value;
  const record=raw?JSON.parse(raw):{};
  const list=Object.entries(versions).flatMap(([key,vs])=>vs.map(v=>({...v,artifact_key:key})));
  const out=summarize({...record,user_turn_count:Math.max(Number(record.user_turn_count||0),Number(chat?.user_turn_count||0))},messages,s,!!raw,list);
@@ -28,7 +29,35 @@ async function readOne(id,s,detail=false){
  return result;
 }
 router.get('/learning-studio/catalog',wrap(async(req,res)=>res.json({sessions:SESSIONS.filter(s=>!s.hidden_from_platform).map(s=>({id:s.id,title:s.title,actual_lesson:s.actual_lesson??s.order,archived:!!s.archived,phase:s.phase,stages:(s.task_flow?.steps||[]).map(x=>({key:x.task_phase,label:x.label}))})),ids,aiEnabled:process.env.LEARNING_STUDIO_AI==='1'})));
-router.get('/learning-studio/class/:sid',wrap(async(req,res)=>{const s=getSessionConfig(req.params.sid);if(!s)throw error('课次无效');const start=Number(req.query.start||0);if(!Number.isInteger(start)||start<0||start>=30)throw error('批次无效');const rows=await Promise.all(ids.slice(start,start+3).map(async id=>{try{return await readOne(id,s)}catch(e){return {id,sid:s.id,status:'read_error',user:null,assistant:null,artifacts:null,phases:[]}}}));res.json({rows,next:start+3<30?start+3:null})}));
+router.get('/learning-studio/class/:sid',wrap(async(req,res)=>{const s=getSessionConfig(req.params.sid);if(!s)throw error('课次无效');const start=Number(req.query.start||0),limit=Number(req.query.limit||3);if(!Number.isInteger(start)||start<0||start>=ids.length||![1,2,3].includes(limit))throw error('批次无效');const rows=await Promise.all(ids.slice(start,start+limit).map(async id=>{try{return await readOne(id,s)}catch(e){return {id,sid:s.id,status:'read_error',user:null,assistant:null,artifacts:null,phases:[]}}}));res.json({rows,next:start+limit<ids.length?start+limit:null})}));
+// Low-load recovery for a student whose complete request exceeds the gateway limit.
+// Keep object counts and historical metadata separate; never substitute missing counts with zero.
+router.get('/learning-studio/class/:sid/parts/:id',wrap(async(req,res)=>{
+ const s=getSessionConfig(req.params.sid),id=req.params.id;
+ if(!s||!ids.includes(id))throw error('编号或课次无效');
+ const prefix='participants/'+id+'/sessions/'+s.id+'/';
+ const part=String(req.query.part||'');
+ if(part==='meta'){
+  const [raw,chat]=await Promise.all([storage.getObject(prefix+'record.json'),research.getChatSession(id,s.id)]);
+  const r=raw?JSON.parse(raw):{};
+  return res.json({hasRecord:!!raw,condition:r.condition_at_time||'',variant:r.ai_variant||'',started:r.started_at||'',submitted:r.submitted_at||'',expectedUser:Math.max(Number(r.user_turn_count||0),Number(chat?.user_turn_count||0)),expectedAssistant:Number(chat?.assistant_turn_count||0)});
+ }
+ if(part==='works'){
+  const raw=await storage.getObject(prefix+'record.json');
+  const versions=await research.getArtifactVersions(id,s.id,raw?JSON.parse(raw):{});
+  return res.json({artifacts:Object.values(versions).reduce((n,vs)=>n+vs.length,0)});
+ }
+ if(part!=='messages')throw error('读取类型无效');
+ const start=Number(req.query.start||0);
+ if(!Number.isSafeInteger(start)||start<0)throw error('批次无效');
+ const keys=(await storage.listObjects(prefix+'chat/messages/')).map(k=>k.key).sort();
+ if(start>keys.length)throw error('消息列表已变化，请重新读取',409);
+ const fingerprint=keys.reduce((h,k)=>{for(let i=0;i<k.length;i++)h=Math.imul(h^k.charCodeAt(i),16777619);return h;},2166136261).toString(16);
+ if(req.query.fingerprint&&req.query.fingerprint!==fingerprint)throw error('消息列表已变化，请重新读取',409);
+ const messages=await Promise.all(keys.slice(start,start+8).map(async k=>{const raw=await storage.getObject(k);if(!raw)throw Error('Message object missing after listing');return JSON.parse(raw)}));
+ const out=summarize({},messages,s,false,[]);
+ res.json({total:keys.length,fingerprint,next:start+8<keys.length?start+8:null,user:messages.filter(m=>m.role==='user').length,assistant:messages.filter(m=>m.role==='assistant').length,phases:out.phases});
+}));
 router.get('/learning-studio/profile/:id/:sid',wrap(async(req,res)=>{const id=req.params.id,s=getSessionConfig(req.params.sid);if(!validateParticipantId(id)||!s)throw error('编号或课次无效');res.json(await readOne(id,s,true))}));
 const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:5*1024*1024,fields:12,fieldSize:12000,files:1},fileFilter:(req,f,cb)=>cb(null,['image/png','image/jpeg','image/webp'].includes(f.mimetype))});
 router.post('/learning-studio/ai', (req,res,next)=>{if(req.get('X-Learning-Studio')!=='1')return res.status(403).json({error:'请求校验失败'});if(process.env.LEARNING_STUDIO_AI!=='1')return res.status(409).json({error:'试用AI未启用。仅在预览环境设置 LEARNING_STUDIO_AI=1。'});next()},upload.single('image'),wrap(async(req,res)=>{
