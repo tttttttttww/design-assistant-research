@@ -12,7 +12,7 @@ export function classify(path,row={},scheme='actual'){
  const p=String(path),rid=get(row,['participant_id','student_id','学生编号','编号','学号']);
  const ii=unique([...ids(p),...ids(rid),...(/^\d{1,2}$/.test(rid)&&Number(rid)>=1&&Number(rid)<=30?['S'+rid.padStart(2,'0')]:[])]);
  const actual=unique([...p.matchAll(/第\s*(\d{1,2}|十[一二三]?|[一二三四五六七八九])\s*(?:节(?:课)?|课)/g)].map(m=>lesson(m[1])).concat(lesson(get(row,['actual_lesson','实际课次','实际节次']))));
- const legacy=unique([...p.toUpperCase().matchAll(/(?:^|[^A-Z0-9])W(1[0-5]|[1-9])(?!\d)/g)].map(m=>'W'+m[1]).concat(get(row,['session_id','course_session_id','sid','课次编号']).toUpperCase()));
+ const legacy=unique([...p.toUpperCase().matchAll(/(?:^|[^A-Z0-9])W(1[0-5]|[1-9])(?!\d)/g)].map(m=>'W'+m[1]).concat(get(row,['session_id','course_session_id','sid','课次编号','课次（原始/归档）']).toUpperCase()));
  const names=(p+' '+get(row,['session_title','title','任务名称'])).toLowerCase(),typeNames=(p+' '+get(row,['artifact_key','type','类型'])).toLowerCase();
  const hint=/午餐|school.lunch/.test(names)&&!/椅子|chair/.test(names)?'W2':/椅子|chair/.test(names)&&!/午餐|school.lunch/.test(names)?'W1':'';
  const map=legacy.map(w=>scheme==='backend'&&sidToActual(w)?w:scheme==='legacy12'?({'W1':'W1','W2':'W2','W3':'W3','W4':'W4','W5':'W5','W8':'W6','W9':'W7','W10':'W8','W14':'W9','W15':'W10'}[w]||''):'');
@@ -23,7 +23,7 @@ export function classify(path,row={},scheme='actual'){
  else if(/课堂照片|活动照片/.test(typeNames))type='class_photo';
  else if(/图纸|草图|sketch|drawing|design_version|workshop_design|椅子设计图/.test(typeNames))type='design';
  else if(/原型|实物|prototype|wear|showcase|workshop_work/.test(typeNames))type='prototype';
- }else if(get(row,['role','角色','发言者'])&&get(row,['content','message_text','消息内容','对话内容']))type='chat';
+ }else if((get(row,['role','角色','发言者'])&&get(row,['content','message_text','消息内容','对话内容']))||(get(row,['prompt','user_prompt','学生提问','提问内容','学生提问原文'])&&get(row,['reply','assistant_reply','AI回复','AI回答','AI回复原文'])))type='chat';
  else if(/建议处理|advice|suggestion/.test(typeNames))type='advice';
  else if(/互评|peer/.test(typeNames))type='peer';
  else if(/问卷|questionnaire|前测|后测/.test(typeNames))type='questionnaire';
