@@ -1009,7 +1009,7 @@ router.get('/recovery/probe',requireAdmin,async(req,res)=>{
   await check('settings_object',async()=>{
     const raw=await storageService.getObject('settings.json');
     if(raw==null)return {found:false};
-    const x=JSON.parse(raw);return {found:true,active_session_id:x.active_session_id,updated_at:x.updated_at};
+    const x=JSON.parse(raw),effective=await researchService.getSettings();return {found:true,active_session_id:x.active_session_id,effective_active_session_id:effective.active_session_id,updated_at:x.updated_at};
   });
   await check('formal_participants',async()=>{
     const list=await storageService.listObjects('participants/',30000);

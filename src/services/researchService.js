@@ -61,7 +61,14 @@ class ResearchService {
   async getSettings() {
     const stored = parse(await storageService.getObject('settings.json'), {}) || {};
     const active = getSessionConfig(stored.active_session_id) ? stored.active_session_id : DEFAULT_SETTINGS.active_session_id;
-    return { ...DEFAULT_SETTINGS, ...stored, active_session_id: active, locked_session_ids: Array.isArray(stored.locked_session_ids) ? stored.locked_session_ids.filter(x => getSessionConfig(x)) : [] };
+    // Release cutover: the previously active final intervention lesson is now
+    // the common history-review + drawing transfer entry. Do not overwrite
+    // archived records, do not reset existing transfer locks, and respect
+    // every explicit teacher setting saved after this release.
+    const locked = Array.isArray(stored.locked_session_ids) ? stored.locked_session_ids.filter(x => getSessionConfig(x)) : [];
+    const autoTransfer=active==='W10'&&stored.reading_transfer_entry_revision!=='20261207-direct';
+    return { ...DEFAULT_SETTINGS, ...stored, active_session_id:autoTransfer?'W11':active,
+      ...(autoTransfer?{session_open:true}:{}), locked_session_ids:locked };
   }
 
   async saveSettings(input = {}) {
@@ -76,6 +83,7 @@ class ResearchService {
     const next = {
       ...current,
       active_session_id: active,
+      reading_transfer_entry_revision:'20261207-direct',
       session_open: input.session_open == null ? current.session_open : Boolean(input.session_open),
       questionnaire_enabled: input.questionnaire_enabled == null ? current.questionnaire_enabled : Boolean(input.questionnaire_enabled),
       cohort_revision: input.cohort_revision == null ? current.cohort_revision : String(input.cohort_revision || current.cohort_revision),

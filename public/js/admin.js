@@ -140,15 +140,6 @@ document.getElementById('settingsForm').onsubmit = async e => {
   } catch(x){showAdminWarning('切换课堂失败：'+x.message);alert('无法切换课次：'+x.message);}
 };
 
-for(const [buttonId,sid] of [['openReading11','W11'],['openReading12','W12']]){
- const button=document.getElementById(buttonId);
- if(button)button.onclick=()=>{
-  const f=document.getElementById('settingsForm');
-  if(!settings||!Array.from(f.active_session_id.options).some(o=>o.value===sid)){alert('请先确认课堂设置已读取，并部署最新版本。');return;}
-  if(!confirm(sid==='W11'?'确认将全班当前课堂切换为辅助阅读装置设计，并开放迁移任务？':'确认将全班切换为辅助阅读装置图纸优化，并开放任务？'))return;
-  f.active_session_id.value=sid;f.session_open.checked=true;f.active_session_locked.checked=false;f.requestSubmit();
- };
-}
 function renderSessionCards() {
   const visible=sessions.filter(s=>!s.archived).sort((a,b)=>(a.actual_lesson||a.order)-(b.actual_lesson||b.order));
   document.getElementById('sessionCards').innerHTML = visible.map(s => `<div class="session-card ${s.id === settings.active_session_id ? 'current' : ''}"><div class="row between"><strong>${s.actual_lesson?'第'+s.actual_lesson+'节':'历史课次'} · ${s.date}</strong><span class="badge">${s.ai_mode === 'condition' ? '按组AI' : s.ai_mode === 'free' ? '自由AI' : '无AI'}</span></div><h3>${esc(TeacherLessonNames.title(s))}</h3><p>${esc(s.subtitle)}</p><p class="small">${esc(s.brief.slice(0,1).join(' '))}</p><details><summary>查看完整教学任务</summary><p>${esc(s.brief.join(' '))}</p></details>${s.candidate ? '<div class="notice"><strong>教师说明：</strong>候选任务，正式实施前仍可替换。</div>' : ''}<button class="btn ghost set-current" data-id="${s.id}">设为当前课次</button></div>`).join('');
