@@ -19,3 +19,20 @@ const result=matchRecallReference(items,reference.byStudent.S02);
 assert.equal(result.reference_count,2);assert.equal(result.reference_matched,1);assert.equal(result.reference_added,1);assert.equal(result.reference_uncovered,0);assert.equal(result.cloud_extra,1);assert.equal(items[0].record_id,'existing-answer-id');assert.equal(items.length,3);
 const again=matchRecallReference(items,reference.byStudent.S02);assert.equal(again.reference_added,0);assert.equal(again.reference_matched,2);assert.equal(items.length,3);
 console.log('Excel recall reconciliation tests passed');
+
+
+import {selectRequiredRecall} from '../src/utils/recallWorkbook.js';
+const baseline=reference.byStudent.S02;
+const oldAnswered={...baseline[0],record_id:'answered-platform',source:'platform'};
+const pendingCloud={record_id:'pending-cloud',source_session_id:'W3',prompt:'云端另一个问题',reply:'待核实回复',source:'platform'};
+const selected=selectRequiredRecall([oldAnswered,pendingCloud],baseline,{'answered-platform':{answers:{usage:0,actions:[1]}}});
+assert.equal(selected.items.length,2);assert.equal(selected.items[0].record_id,'answered-platform');assert.equal(selected.items[1].record_id,baseline[1].record_id);
+assert.equal(selected.extras.length,1);assert.equal(selected.extras[0].record_id,'pending-cloud');assert.equal(selected.reference_uncovered,0);
+const reconstructed=selectRequiredRecall([],baseline,{});assert.equal(reconstructed.items.length,2);assert.equal(reconstructed.reference_added,2);
+const zero=selectRequiredRecall([pendingCloud],[],{});assert.equal(zero.items.length,0);assert.equal(zero.extras.length,1);
+const twoSameText=selectRequiredRecall([baseline[0],baseline[1],oldAnswered],baseline,{'answered-platform':{answers:{usage:0,actions:[1]}}});
+assert.equal(twoSameText.items.length,2);assert.equal(new Set(twoSameText.items.map(x=>x.record_id)).size,2);
+assert.ok(twoSameText.items.some(x=>x.record_id===baseline[1].record_id));
+const refreshed=selectRequiredRecall([...selected.items,...selected.extras],baseline,{'answered-platform':{answers:{usage:0,actions:[1]}}});
+assert.equal(refreshed.items[0].record_id,'answered-platform');assert.equal(refreshed.extras.length,1);
+console.log('V6 required workbook scope and pending archive tests passed');
