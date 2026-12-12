@@ -15,6 +15,7 @@ async function get(id){let last;for(let i=0;i<2;i++){try{const r=await fetch('/e
 function toRows(d,day){
  const latest=new Map(),items=new Map((d.bank?.items||[]).map(x=>[x.record_id,x]));
  for(const r of d.records){if(!sameDay(r.saved_at,day)||!validV2(r.answers,r.record_id===OVERALL_ID))continue;
+  if(r.record_id!==OVERALL_ID&&!items.has(r.record_id))continue;
   const old=latest.get(r.record_id);if(!old||String(old.saved_at)<=String(r.saved_at))latest.set(r.record_id,r)}
  return [...latest.values()].map(r=>{
   const a=r.answers,item=items.get(r.record_id),overall=r.record_id===OVERALL_ID;
@@ -22,13 +23,13 @@ function toRows(d,day){
  });
 }
 const auditButton=$('commonRecallAudit');
-const auditHeaders=['学生编号','当前名单组别（非历史回填）','W10历史组别','W10实际AI模式','W10教学活动模式','来源课次','冻结题库状态','题库生成时间','冻结题数','所选日期已答题数','全部日期已答题数','所选日期整体原因已答','全部日期整体原因已答','源记录消息数','线上候选配对数','补充资料行数','补充资料配对数','读取异常','原始答卷记录数','有效V2记录数','题库外作答数'];
+const auditHeaders=['学生编号','当前名单组别（非历史回填）','W10历史组别','W10实际AI模式','W10教学活动模式','来源课次','冻结题库状态','题库生成时间','冻结题数','所选日期已答题数','全部日期已答题数','所选日期整体原因已答','全部日期整体原因已答','源记录消息数','线上候选配对数','补充资料行数','补充资料配对数','读取异常','原始答卷记录数','有效V2记录数','题库外作答数','本次排除的旧题数'];
 function auditRows(d,day){
  const items=d.bank?.items||[],cov=d.bank?.coverage||[],valid=d.records,all=new Set(valid.map(x=>x.record_id)),dated=new Set(valid.filter(x=>sameDay(x.saved_at,day)).map(x=>x.record_id)),ids=new Set(items.map(x=>x.record_id));
- const state=!d.bank?'未生成题库':d.bank.bank_revision!=='20261212-v3'?'旧题库（请刷新）':items.length?'已更新非空题库':'已更新空题库';
+ const state=!d.bank?'未生成题库':d.bank.bank_revision!=='20261212-v4'?'旧题库（请刷新）':items.length?'已更新非空题库':'已更新空题库';
  return ['W3','W4','W5','W6','W7','W8','W9','W10'].map(sid=>{
  const sub=items.filter(x=>x.source_session_id===sid),c=cov.find(x=>x.source_session_id===sid);
- return [d.participant_id,d.current_condition,d.condition_at_time,d.ai_variant,d.orientation_mode,sid,state,d.bank?.created_at||'',d.bank?sub.length:'',d.bank?sub.filter(x=>dated.has(x.record_id)).length:'',d.bank?sub.filter(x=>all.has(x.record_id)).length:'',dated.has(OVERALL_ID)?1:0,all.has(OVERALL_ID)?1:0,c?.message_count??'',c?.candidate_pairs??'',c?.import_rows??'',c?.import_pairs??'',(c?.errors||[]).join('；'),d.raw_answer_count,valid.length,[...all].filter(x=>x!==OVERALL_ID&&!ids.has(x)).length];
+ return [d.participant_id,d.current_condition,d.condition_at_time,d.ai_variant,d.orientation_mode,sid,state,d.bank?.created_at||'',d.bank?sub.length:'',d.bank?sub.filter(x=>dated.has(x.record_id)).length:'',d.bank?sub.filter(x=>all.has(x.record_id)).length:'',dated.has(OVERALL_ID)?1:0,all.has(OVERALL_ID)?1:0,c?.message_count??'',c?.candidate_pairs??'',c?.import_rows??'',c?.import_pairs??'',(c?.errors||[]).join('；'),d.raw_answer_count,valid.length,[...all].filter(x=>x!==OVERALL_ID&&!ids.has(x)).length,d.bank?.excluded_legacy_count??''];
  });
 }
 if(refreshButton)refreshButton.onclick=async()=>{
