@@ -1287,6 +1287,9 @@ function readingHome(s){
 
 function render(){
   const s=state.session,r=state.record;
+  // Teacher demonstration only: no writes or changes to historical student tasks.
+  const demoLink=document.getElementById('lesson6DemoLink');
+  if(demoLink)demoLink.hidden=!(String(id).toUpperCase()==='S00'&&s.id==='W6');
   document.body.dataset.coursePolish=/^W[1-8]$/.test(s.id)?'1':'0';
   document.body.classList.toggle('reading-transfer',isReading(s));
   if(isReading(s)){
