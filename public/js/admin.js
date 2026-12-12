@@ -388,11 +388,8 @@ function renderLiveParticipantList(){
 
 function liveMessageHtml(id,sid,m){
   const who=m.role==='assistant'?'AI':'学生';
-  const stage=m.task_field_label?` · ${esc(m.task_field_label)}`:'';
-  const latency=m.role==='assistant'&&m.ai_latency_ms!=null?` · ${(Number(m.ai_latency_ms)/1000).toFixed(1)}s`:'';
-  const failed=m.request_failed?' · 请求失败':'';
-  const route=m.agent_route?` · 系统路由 ${esc(m.agent_route)}${m.scaffold_triggered?' · 已触发支架':''}`:'';
-  return `<div class="live-bubble ${m.role==='assistant'?'assistant':'user'}"><div class="live-msg-meta"><strong>${who}</strong><span>${esc(m.created_at||'')}${stage}${latency}${failed}${route}</span></div><div class="live-msg-text">${esc(m.content||'')}</div>${(m.attachments||[]).length?`<div class="photo-grid chat-photos">${m.attachments.map(a=>chatImage(id,sid,a)).join('')}</div>`:''}</div>`;
+  const meta=[m.task_field_label?esc(m.task_field_label):'',m.request_failed?'请求失败':'',m.agent_route?`系统路由 ${esc(m.agent_route)}${m.scaffold_triggered?' · 已触发支架':''}`:''].filter(Boolean).join(' · ');
+  return `<div class="live-bubble ${m.role==='assistant'?'assistant':'user'}"><div class="live-msg-meta"><strong>${who}</strong>${meta?`<span>${meta}</span>`:''}</div><div class="live-msg-text">${esc(m.content||'')}</div>${(m.attachments||[]).length?`<div class="photo-grid chat-photos">${m.attachments.map(a=>chatImage(id,sid,a)).join('')}</div>`:''}</div>`;
 }
 
 function liveActivityRows(){
