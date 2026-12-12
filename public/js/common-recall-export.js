@@ -4,6 +4,23 @@ const button=$('commonRecallDownload'),dayInput=$('commonRecallDate'),status=$('
 const shanghaiDay=value=>{const d=new Date(value);if(!Number.isFinite(d.getTime()))return '';return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(d)};
 dayInput.value=shanghaiDay(new Date());
 const allDates=$('commonRecallAllDates'),refreshButton=$('commonRecallRefresh');
+const referencePanel=document.createElement('section');
+referencePanel.className='notice';
+referencePanel.style.margin='12px 0';
+referencePanel.innerHTML='<strong>历史对话Excel核对基准</strong><p class="small">导入原始实验AI对话xlsx（实验组B、对照组A两个工作表）。文件只存入当前研究的私有云存储，不写入公开仓库。W3—W10有效问答逐条匹配，已有作答保留；额外云端有效问答单独标记。</p><div class="row" style="flex-wrap:wrap;gap:8px"><input type="file" id="recallReferenceFile" accept=".xlsx" aria-label="原始AI对话Excel"><button class="btn secondary" type="button" id="recallReferenceUpload">导入Excel并更新全班题库</button></div><p id="recallReferenceStatus" role="status" aria-live="polite" class="small">正在检查Excel基准…</p>';
+status.before(referencePanel);
+const referenceStatus=$('recallReferenceStatus'),referenceUpload=$('recallReferenceUpload'),referenceFile=$('recallReferenceFile');
+async function referenceRequest(options={}){const r=await fetch('/express/api/design-review-admin/reference-workbook',{credentials:'same-origin',cache:'no-store',...options});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'请求失败 '+r.status);return d;}
+const showReference=d=>{referenceStatus.textContent=d.configured===false?'尚未导入Excel基准。当前云端题库不能证明与原始Excel逐条一致。':'已导入Excel：原始记录 '+d.raw+' 条；W3—W10有效问答 '+d.eligible+' 条；非本阶段 '+d.outside+' 条；排除 '+d.excluded+' 条。覆盖30个编号。请检查题库覆盖核查表。';};
+referenceRequest().then(showReference).catch(e=>{referenceStatus.textContent='Excel基准读取失败：'+e.message;});
+referenceUpload.onclick=async()=>{
+ const file=referenceFile.files?.[0];if(!file){referenceStatus.textContent='请先选择原始AI对话Excel。';return;}
+ if(!confirm('确认以这份Excel作为历史对话核查基准？旧答卷不会删除；未在Excel中的云端有效记录保留并单独标记。'))return;
+ referenceUpload.disabled=true;refreshButton.disabled=true;button.disabled=true;auditButton.disabled=true;
+ try{const form=new FormData();form.append('workbook',file);referenceStatus.textContent='正在导入并核对Excel…';const d=await referenceRequest({method:'POST',body:form});showReference(d);referenceFile.value='';refreshButton.disabled=false;refreshButton.click();}
+ catch(e){referenceStatus.textContent='导入失败：'+e.message;refreshButton.disabled=false;button.disabled=false;auditButton.disabled=false;}
+ finally{referenceUpload.disabled=false;}
+};
 const selectedDay=()=>allDates?.checked?'ALL':dayInput.value;
 const sameDay=(value,day)=>day==='ALL'||shanghaiDay(value)===day;
 const validDay=day=>day==='ALL'||/^\d{4}-\d{2}-\d{2}$/.test(day);
@@ -23,23 +40,24 @@ function toRows(d,day){
  });
 }
 const auditButton=$('commonRecallAudit');
-const auditHeaders=['学生编号','当前名单组别（非历史回填）','W10历史组别','W10实际AI模式','W10教学活动模式','来源课次','冻结题库状态','题库生成时间','冻结题数','所选日期已答题数','全部日期已答题数','所选日期整体原因已答','全部日期整体原因已答','源记录消息数','线上候选配对数','补充资料行数','补充资料配对数','读取异常','原始答卷记录数','有效V2记录数','题库外作答数','本次排除的旧题数'];
+const auditHeaders=['学生编号','当前名单组别（非历史回填）','W10历史组别','W10实际AI模式','W10教学活动模式','来源课次','冻结题库状态','题库生成时间','冻结题数','所选日期已答题数','全部日期已答题数','所选日期整体原因已答','全部日期整体原因已答','源记录消息数','线上候选配对数','补充资料行数','补充资料配对数','读取异常','原始答卷记录数','有效V2记录数','题库外作答数','本次排除的旧题数','Excel基准状态','Excel应有题数（本课次）','匹配已有题数','本次补入题数','未覆盖Excel题数','Excel之外的云端题数'];
 function auditRows(d,day){
  const items=d.bank?.items||[],cov=d.bank?.coverage||[],valid=d.records,all=new Set(valid.map(x=>x.record_id)),dated=new Set(valid.filter(x=>sameDay(x.saved_at,day)).map(x=>x.record_id)),ids=new Set(items.map(x=>x.record_id));
- const state=!d.bank?'未生成题库':d.bank.bank_revision!=='20261212-v4'?'旧题库（请刷新）':items.length?'已更新非空题库':'已更新空题库';
+ const state=!d.bank?'未生成题库':d.bank.bank_revision!=='20261212-v5'?'旧题库（请刷新）':items.length?'已更新非空题库':'已更新空题库';
+ const referenceState=!d.reference_revision?'未导入Excel':d.bank?.reference_revision!==d.reference_revision?'基准已导入、题库待更新':'已按Excel核对';
  return ['W3','W4','W5','W6','W7','W8','W9','W10'].map(sid=>{
  const sub=items.filter(x=>x.source_session_id===sid),c=cov.find(x=>x.source_session_id===sid);
- return [d.participant_id,d.current_condition,d.condition_at_time,d.ai_variant,d.orientation_mode,sid,state,d.bank?.created_at||'',d.bank?sub.length:'',d.bank?sub.filter(x=>dated.has(x.record_id)).length:'',d.bank?sub.filter(x=>all.has(x.record_id)).length:'',dated.has(OVERALL_ID)?1:0,all.has(OVERALL_ID)?1:0,c?.message_count??'',c?.candidate_pairs??'',c?.import_rows??'',c?.import_pairs??'',(c?.errors||[]).join('；'),d.raw_answer_count,valid.length,[...all].filter(x=>x!==OVERALL_ID&&!ids.has(x)).length,d.bank?.excluded_legacy_count??''];
+ return [d.participant_id,d.current_condition,d.condition_at_time,d.ai_variant,d.orientation_mode,sid,state,d.bank?.created_at||'',d.bank?sub.length:'',d.bank?sub.filter(x=>dated.has(x.record_id)).length:'',d.bank?sub.filter(x=>all.has(x.record_id)).length:'',dated.has(OVERALL_ID)?1:0,all.has(OVERALL_ID)?1:0,c?.message_count??'',c?.candidate_pairs??'',c?.import_rows??'',c?.import_pairs??'',(c?.errors||[]).join('；'),d.raw_answer_count,valid.length,[...all].filter(x=>x!==OVERALL_ID&&!ids.has(x)).length,d.bank?.excluded_legacy_count??'',referenceState,c?.reference_count??'',c?.reference_matched??'',c?.reference_added??'',c?.reference_uncovered??'',c?.cloud_extra??''];
  });
 }
 if(refreshButton)refreshButton.onclick=async()=>{
- refreshButton.disabled=true;button.disabled=true;auditButton.disabled=true;if(allDates)allDates.disabled=true;dayInput.disabled=true;
- const failed=[],empty=[];let total=0,answered=0,overall=0;
+ refreshButton.disabled=true;button.disabled=true;auditButton.disabled=true;referenceUpload.disabled=true;if(allDates)allDates.disabled=true;dayInput.disabled=true;
+ const failed=[],empty=[],mismatch=[];let total=0,answered=0,overall=0,expected=0,covered=0,extra=0,referenceStudents=0;
  try{
  for(let i=1;i<=30;i++){const id='S'+String(i).padStart(2,'0');status.textContent='正在更新 '+id+'（'+i+'/30）';
- try{const r=await fetch('/express/api/design-review-admin/refresh/'+id,{method:'POST',credentials:'same-origin',cache:'no-store'}),d=await r.json();if(!r.ok||d.participant_id!==id)throw Error(d.error||'读取失败');total+=d.total;answered+=d.answered;overall+=Number(!!d.overall_complete);if(!d.total)empty.push(id)}catch(e){failed.push(id)}}
- status.textContent='更新结束：'+(30-failed.length)+'/30人，题库共'+total+'条，已答'+answered+'条；总体原因已答'+overall+'人。'+(empty.length?'无可配对记录（需核对原始数据）：'+empty.join('、')+'。':'')+(failed.length?'读取失败（不是零记录）：'+failed.join('、')+'。':'')+' 建议下载题库覆盖核查。';
- }finally{refreshButton.disabled=false;button.disabled=false;auditButton.disabled=false;if(allDates)allDates.disabled=false;dayInput.disabled=!!allDates?.checked;}
+ try{const r=await fetch('/express/api/design-review-admin/refresh/'+id,{method:'POST',credentials:'same-origin',cache:'no-store'}),d=await r.json();if(!r.ok||d.participant_id!==id)throw Error(d.error||'读取失败');total+=d.total;answered+=d.answered;overall+=Number(!!d.overall_complete);if(d.reference_revision){referenceStudents++;expected+=Number(d.reference_expected||0);const c=d.coverage||[],count=c.reduce((n,x)=>n+Number(x.reference_count||0),0),ok=c.reduce((n,x)=>n+Number(x.reference_matched||0)+Number(x.reference_added||0),0);covered+=ok;extra+=c.reduce((n,x)=>n+Number(x.cloud_extra||0),0);if(count!==d.reference_expected||ok!==d.reference_expected)mismatch.push(id)}if(!d.total)empty.push(id)}catch(e){failed.push(id)}}
+ status.textContent='更新结束：'+(30-failed.length)+'/30人，题库共'+total+'条，已答'+answered+'条；总体原因已答'+overall+'人。'+(empty.length?'无可配对记录（需核对原始数据）：'+empty.join('、')+'。':'')+(failed.length?'读取失败（不是零记录）：'+failed.join('、')+'。':'')+(referenceStudents?' Excel覆盖 '+covered+'/'+expected+' 条；Excel之外的云端题数 '+extra+'。'+(mismatch.length?'覆盖不一致：'+mismatch.join('、')+'。':''):' 未导入Excel或未完成基准核对。')+' 建议下载题库覆盖核查。';
+ }finally{refreshButton.disabled=false;button.disabled=false;auditButton.disabled=false;referenceUpload.disabled=false;if(allDates)allDates.disabled=false;dayInput.disabled=!!allDates?.checked;}
 };
 auditButton.onclick=async()=>{
  const day=selectedDay();if(!validDay(day)){status.textContent='请选择日期';return}
