@@ -69,15 +69,22 @@ function importedPairs(rows,sid){
 async function bank(id,{refresh=false}={}){
  const key=bankPath(id),frozen=await read(key);if(frozen&&!refresh)return frozen;
  const previous=frozen||await read(root(id)+'/bank-v3.json')||await read(root(id)+'/bank-v2.json')||await read(root(id)+'/bank.json'),items=[...(previous?.items||[])],coverage=[];
- const merge=incoming=>{for(const x of incoming){
- const same=items.find(y=>y.record_id===x.record_id);
- if(same){if(!same.source_ai_variant&&x.source_ai_variant)same.source_ai_variant=x.source_ai_variant;if(x.has_image)same.has_image=true;continue;}
- // Preserve old answer IDs and avoid counting imported/snapshot copies again.
- // Distinct platform interactions are retained even when their text happens to be identical.
- const copy=items.find(y=>y.source_session_id===x.source_session_id&&y.prompt===x.prompt&&y.reply===x.reply&&(x.source!=='platform'||y.source!=='platform'));
- if(copy){if(!copy.source_ai_variant&&x.source_ai_variant)copy.source_ai_variant=x.source_ai_variant;if(x.has_image)copy.has_image=true;continue;}
- items.push(x)
+ const merge=incoming=>{
+ // Match copies across sources one-to-one rather than collapsing repeated real interactions.
+ // Within a source, only a stable identical record ID or the same nonempty original
+ // timestamp and text is evidence that a historical import is a duplicate.
+ const claimed=new Set();
+ for(const x of incoming){
+ const enrich=y=>{if(!y.source_ai_variant&&x.source_ai_variant)y.source_ai_variant=x.source_ai_variant;if(x.has_image)y.has_image=true;claimed.add(y.record_id);};
+ const same=items.find(y=>y.record_id===x.record_id);if(same){enrich(same);continue;}
+ const equalText=y=>y.source_session_id===x.source_session_id&&y.prompt===x.prompt&&y.reply===x.reply;
+ const sameImported=items.find(y=>x.source==='historical_import'&&y.source==='historical_import'&&equalText(y)&&x.created_at&&y.created_at===x.created_at);
+ if(sameImported){enrich(sameImported);continue;}
+ const copy=items.find(y=>equalText(y)&&x.source!==y.source&&!claimed.has(y.record_id));
+ if(copy){enrich(copy);continue;}
+ items.push(x);claimed.add(x.record_id);
  }};
+
  for(const sid of sessions){const status={source_session_id:sid,message_count:null,candidate_pairs:0,import_rows:0,errors:[]};
  try{const messages=await readRows('participants/'+id+'/sessions/'+sid+'/chat/messages/');status.message_count=messages.length;const p=pairs(messages,sid,'platform');merge(p);status.candidate_pairs=p.length}catch{status.errors.push('线上记录')}
  if(sid==='W3')try{const meta=await research.protectedPreW4SnapshotInfo();if(meta){if(!/^protected-snapshots\/pre-w4-[0-9TZ-]+$/.test(String(meta.prefix||'')))throw Error('invalid snapshot');const messages=await readRows(meta.prefix+'/raw/participants/'+id+'/sessions/'+sid+'/chat/messages/');merge(pairs(messages,sid,'snapshot'));status.snapshot_messages=messages.length}}catch{status.errors.push('历史快照')}
