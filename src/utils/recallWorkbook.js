@@ -45,3 +45,26 @@ export function matchRecallReference(items,referenceItems){
  }
  return {reference_count:referenceItems.length,reference_matched:matched,reference_added:added,reference_uncovered:referenceItems.length-matched-added,cloud_extra:items.filter(y=>!claimed.has(y.record_id)).length};
 }
+
+// The verified workbook defines the required survey; unmatched cloud records stay in an audit archive.
+// Prefer a previously answered, unambiguous exact pair; never transfer answers by fuzzy similarity.
+export function selectRequiredRecall(candidates,referenceItems,answers={}){
+ const items=[],claimed=new Set();let matched=0,added=0;
+ const unique=[...new Map(candidates.map(x=>[x.record_id,x])).values()];
+ for(const x of referenceItems){
+  const available=unique.filter(y=>!claimed.has(y.record_id)&&y.source_session_id===x.source_session_id&&norm(y.prompt)===norm(x.prompt)&&norm(y.reply)===norm(x.reply));
+  const sameId=available.find(y=>y.record_id===x.record_id);
+  const sameTime=available.filter(y=>y.created_at&&y.created_at===x.created_at&&y.record_id!==x.record_id);
+  const other=available.filter(y=>y.record_id!==x.record_id);
+  const sameTextRefs=referenceItems.filter(y=>y.source_session_id===x.source_session_id&&norm(y.prompt)===norm(x.prompt)&&norm(y.reply)===norm(x.reply)).length;
+  const proven= sameTime.length===1?sameTime[0]:sameTextRefs===1&&other.length===1?other[0]:null;
+  const selected=sameId&&answers[sameId.record_id]?sameId:proven&&answers[proven.record_id]?proven:sameId||proven;
+  if(selected){
+   claimed.add(selected.record_id);
+   items.push({...selected,reference_record_id:x.record_id,reference_match:selected.record_id===x.record_id?'reference_id':sameTime.includes(selected)?'exact_text_time':'unique_exact_text',source_ai_variant:selected.source_ai_variant||x.source_ai_variant||'',has_image:!!(selected.has_image||x.has_image)});
+   matched++;
+  }else{items.push({...x,reference_record_id:x.record_id,reference_match:'reference_only'});claimed.add(x.record_id);added++;}
+ }
+ const extras=unique.filter(y=>!claimed.has(y.record_id)).map(y=>({...y,review_status:'待核实（未列入学生必答）'}));
+ return {items,extras,reference_count:referenceItems.length,reference_matched:matched,reference_added:added,reference_uncovered:referenceItems.length-items.length,cloud_extra:extras.length};
+}
