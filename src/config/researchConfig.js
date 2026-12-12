@@ -2222,14 +2222,14 @@ Object.assign(reading11,{
 });
 delete reading11.carry_from;
 Object.assign(reading12,{
- title:'让阅读变得更轻松',subtitle:'继续完善设计图纸，形成最终方案',student_label:'辅助阅读装置设计',
+ title:'让阅读变得更轻松',subtitle:'当前任务是辅助阅读装置：重新绘制或完善阅读设计图纸',student_label:'辅助阅读装置设计',
  phase:'transfer',research_role:'transfer',ai_mode:'free',ai_use_required_once:false,carry_from:'W11',
  brief:READING_BRIEF,requirements:READING_CONSTRAINTS,
  fields:[
-  field('reading12_decision','方案修改或保留理由',{placeholder:'说明修改了哪里、为什么修改；如果保留原方案，请说明理由。'}),
+  field('reading12_decision','方案修改或保留理由',{placeholder:'如果上一节画的是绘画装置，请重新设计阅读装置；如果已经是阅读装置，请说明修改或保留理由。'}),
   field('reading12_final','最终设计说明',{placeholder:'说明最终方案的结构、用途及仍有待确认的问题。'})
  ],
- artifacts:[artifact('reading12_design','我的设计图纸',{required:false,version_book:true,book_item_label:'图纸',helper:'真实修改后上传新版；若保留原方案，不必重复上传。'})],
+ artifacts:[artifact('reading12_design','我的设计图纸',{required:false,version_book:true,book_item_label:'图纸',helper:'只上传辅助阅读装置图纸。如果上一节上传的是绘画装置，请上传新的阅读装置图纸；若原图已是阅读装置且保留，不必重复上传。'})],
  version_predecessors_by_artifact:{reading12_design:[{sid:'W11',artifact_key:'reading11_design'}]},
  ai_instruction:'按实际需要使用人工智能，也可以独立完成。',
  prompt_context:'辅助阅读装置近迁移任务；仅迭代设计图纸，两组均使用普通AI，无专门求助支架。',
@@ -2240,7 +2240,7 @@ for(const s of [reading11,reading12]){
  s.ai_instruction='累计至少完成七轮完整的人工智能问答，再提交。可随时保存进度。';
  delete s.task_flow;delete s.condition_protocol;delete s.require_questionnaire_before_task;delete s.questionnaire_after_submit;
  delete s.resources;delete s.materials;delete s.mid_task_update;delete s.bonus_task;delete s.paired_artifacts;delete s.prototype_version_predecessors;
- s.ai_context_revision='reading-drawing-transfer-v3-unscaffolded';
+ s.ai_context_revision='reading-drawing-transfer-v4-current-task-20261212';
  s.ai_mode='free';
  delete INTERVENTION_SUPPORT_CARDS[s.id];
  delete INTERVENTION_ORIENTATION[s.id];

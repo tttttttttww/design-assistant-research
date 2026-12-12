@@ -5,7 +5,9 @@ import {isAllowedParticipant,normalizeParticipantId} from '../utils/validators.j
 import {requireAdmin} from '../middleware/auth.js';
 import {validV2,REVIEW_SCHEMA,OVERALL_ID} from '../../public/js/design-review-model.js';
 
-const sessions=['W3','W4','W5','W6','W7','W8','W9'];
+const sessions=['W3','W4','W5','W6','W7','W8','W9','W10'];
+const BANK_FILE='bank-v3.json';
+const bankPath=id=>root(id)+'/'+BANK_FILE;
 const ids=Array.from({length:30},(_,i)=>'S'+String(i+1).padStart(2,'0'));
 const root=id=>'participants/'+id+'/sessions/W10/design-review-v1';
 const read=async key=>{const v=await storage.getObject(key);return v==null?null:JSON.parse(v);};
@@ -28,14 +30,26 @@ async function readRows(prefix){
  const objects=(await storage.listObjects(prefix)).filter(x=>x.key.endsWith('.json')).sort((a,b)=>a.key.localeCompare(b.key)),out=[];
  for(let i=0;i<objects.length;i+=8){const batch=await Promise.all(objects.slice(i,i+8).map(x=>read(x.key)));if(batch.some(x=>!x))throw Error('记录对象不可读');out.push(...batch)}return out;
 }
-const img=m=>Boolean(m.image_url||m.image_path||(Array.isArray(m.attachments)&&m.attachments.length));
+const img=m=>Boolean(m.image_url||m.image_path||m.message_has_image||(Array.isArray(m.attachments)&&m.attachments.length));
 function pairs(messages,sid,source){
- const items=[];let pending=null;
- for(const m of messages){if(m.role==='user'){pending=m;continue}if(m.role!=='assistant'||!pending)continue;
- const u=pending;pending=null;if(u.interaction_id&&m.interaction_id&&u.interaction_id!==m.interaction_id)continue;
- const prompt=textOf(u),reply=textOf(m);if(!reply||(!prompt&&!img(u))||filler.test(prompt)||filler.test(reply)||!u.message_id||!m.message_id||m.request_failed)continue;
- const record_id=createHash('sha256').update(sid+'|'+u.message_id+'|'+m.message_id).digest('hex').slice(0,32);
- items.push({record_id,source_session_id:sid,user_message_id:u.message_id,assistant_message_id:m.message_id,prompt:prompt||'（图片提问）',reply,created_at:m.created_at||'',source});
+ const items=[],pending=new Map(),seen=new Set();
+ // Numeric index is authoritative where present. Storage key order alone is not proof of chronology.
+ const ordered=[...messages];if(ordered.every(m=>Number.isInteger(Number(m.message_index))&&Number(m.message_index)>0))ordered.sort((a,b)=>Number(a.message_index)-Number(b.message_index));
+ let last=null;
+ const stableId=m=>String(m.message_id||'')||(Number(m.message_index)>0?'legacy:'+sid+':'+m.role+':'+m.message_index:'');
+ for(const m of ordered){
+  if(m.role==='user'){last=m;if(m.interaction_id)pending.set(String(m.interaction_id),m);continue}
+  if(m.role!=='assistant')continue;
+  const key=String(m.interaction_id||''),u=key?(pending.get(key)||(!last?.interaction_id?last:null)):last;
+  if(!u)continue;
+  if(u.interaction_id)pending.delete(String(u.interaction_id));if(last===u)last=null;
+  if(u.interaction_id&&m.interaction_id&&u.interaction_id!==m.interaction_id)continue;
+  const prompt=textOf(u),reply=textOf(m),uid=stableId(u),aid=stableId(m);
+  if(!reply||(!prompt&&!img(u))||(!img(u)&&filler.test(prompt))||filler.test(reply)||!uid||!aid||m.request_failed||u.request_failed)continue;
+  const record_id=createHash('sha256').update(sid+'|'+uid+'|'+aid).digest('hex').slice(0,32);
+  if(seen.has(record_id))continue;seen.add(record_id);
+  const variant=['free','supported'].includes(m.ai_variant)?m.ai_variant:['free','supported'].includes(u.ai_variant)?u.ai_variant:'';
+  items.push({record_id,source_session_id:sid,user_message_id:uid,assistant_message_id:aid,prompt:prompt||'（图片提问）',reply,created_at:m.created_at||'',source,source_ai_variant:variant});
  }return items;
 }
 function importedPairs(rows,sid){
@@ -50,24 +64,31 @@ function importedPairs(rows,sid){
  }for(const g of groups.values())if(g.length===2&&g.filter(m=>m.role==='user').length===1&&g.filter(m=>m.role==='assistant').length===1)out.push(...pairs(g.sort((a,b)=>a.role==='user'?-1:1),sid,'historical_import'));
  return {items:out,rows:chat.length};
 }
-async function bank(id){
- const key=root(id)+'/bank-v2.json',frozen=await read(key);if(frozen)return frozen;
- const previous=await read(root(id)+'/bank.json'),items=[...(previous?.items||[])],coverage=[];
- const merge=incoming=>{for(const x of incoming){if(items.some(y=>y.record_id===x.record_id))continue;
- // External/snapshot copies identical in content to a known pair are not counted twice.
- if(x.source!=='platform'&&items.some(y=>y.source_session_id===x.source_session_id&&y.prompt===x.prompt&&y.reply===x.reply))continue;
- items.push(x)}};
+async function bank(id,{refresh=false}={}){
+ const key=bankPath(id),frozen=await read(key);if(frozen&&!refresh)return frozen;
+ const previous=frozen||await read(root(id)+'/bank-v2.json')||await read(root(id)+'/bank.json'),items=[...(previous?.items||[])],coverage=[];
+ const merge=incoming=>{for(const x of incoming){
+ const same=items.find(y=>y.record_id===x.record_id);
+ if(same){if(!same.source_ai_variant&&x.source_ai_variant)same.source_ai_variant=x.source_ai_variant;continue;}
+ // Preserve old answer IDs and avoid counting imported/snapshot copies again.
+ // Distinct platform interactions are retained even when their text happens to be identical.
+ const copy=items.find(y=>y.source_session_id===x.source_session_id&&y.prompt===x.prompt&&y.reply===x.reply&&(x.source!=='platform'||y.source!=='platform'));
+ if(copy){if(!copy.source_ai_variant&&x.source_ai_variant)copy.source_ai_variant=x.source_ai_variant;continue;}
+ items.push(x)
+ }};
  for(const sid of sessions){const status={source_session_id:sid,message_count:null,candidate_pairs:0,import_rows:0,errors:[]};
  try{const messages=await readRows('participants/'+id+'/sessions/'+sid+'/chat/messages/');status.message_count=messages.length;const p=pairs(messages,sid,'platform');merge(p);status.candidate_pairs=p.length}catch{status.errors.push('线上记录')}
  if(sid==='W3')try{const meta=await research.protectedPreW4SnapshotInfo();if(meta){if(!/^protected-snapshots\/pre-w4-[0-9TZ-]+$/.test(String(meta.prefix||'')))throw Error('invalid snapshot');const messages=await readRows(meta.prefix+'/raw/participants/'+id+'/sessions/'+sid+'/chat/messages/');merge(pairs(messages,sid,'snapshot'));status.snapshot_messages=messages.length}}catch{status.errors.push('历史快照')}
  if(ids.includes(id))try{const imported=importedPairs(await readRows('historical-archive-v1/index/'+sid+'/'+id+'/'),sid);merge(imported.items);status.import_rows=imported.rows;status.import_pairs=imported.items.length}catch{status.errors.push('补充资料')}
  coverage.push(status);
  }
- const result={items,coverage,created_at:new Date().toISOString(),source_note:'真实可配对历史记录；未匹配的导入行与读取异常保留在覆盖说明，不猜测对话。旧题库不覆盖。'};
+ items.sort((a,b)=>sessions.indexOf(a.source_session_id)-sessions.indexOf(b.source_session_id)||String(a.created_at||'').localeCompare(String(b.created_at||'')));
+ const result={items,coverage,bank_revision:'20261212-v3',created_at:new Date().toISOString(),source_note:'真实可配对历史记录；未匹配的导入行与读取异常保留在覆盖说明，不猜测对话。旧题库不覆盖。'};
  // Freeze only after all reads succeed; a transient storage error must not permanently freeze an empty bank.
  if(coverage.some(x=>x.errors.length))throw fail('部分历史记录暂时无法读取，请重试或联系老师。',503);
  return write(key,result);
 }
+async function readExistingBank(id){return await read(bankPath(id))||await read(root(id)+'/bank-v2.json')||await read(root(id)+'/bank.json');}
 async function records(id){
  const prefix=root(id)+'/answers/';
  const objects=await storage.listObjects(prefix),out=[];
@@ -109,17 +130,22 @@ export function installDesignReview(router){
   if(old){if(String(old.schema_version)!==REVIEW_SCHEMA||old.record_id!==record_id||JSON.stringify(old.answers)!==JSON.stringify(answers))throw fail('保存编号冲突，请刷新。',409);return old;}
   return write(key,{participant_id:id,session_id:'W10',administered_session_id:(await research.getSettings()).active_session_id,record_id,source_session_id:item?.source_session_id||null,user_message_id:item?.user_message_id||null,assistant_message_id:item?.assistant_message_id||null,answers,operation_id:op,saved_at:new Date().toISOString(),schema_version:REVIEW_SCHEMA,skipped_fields:item&&answers.actions===undefined?['actions']:[],is_test:!ids.includes(id)});
  }));
+ // Explicit teacher refresh appends newly recovered questions; never deletes existing banks or answer objects.
+ router.post('/design-review-admin/refresh/:id',requireAdmin,handle(async req=>{
+  const id=normalizeParticipantId(req.params.id);if(!ids.includes(id))throw fail('请指定正式学生编号（S01—S30）');
+  const b=await bank(id,{refresh:true}),a=currentAnswers(await records(id));return {participant_id:id,total:b.items.length,answered:b.items.filter(x=>a[x.record_id]).length,overall_complete:!!a[OVERALL_ID],coverage:b.coverage};
+ }));
  // Independent read-only export of the common two-question survey, never the supported-only rewrites.
  router.get('/design-review-admin/common-survey/:id',requireAdmin,handle(async req=>{
   const id=normalizeParticipantId(req.params.id);
   if(!ids.includes(id))throw fail('请指定正式学生编号（S01—S30）');
-  const [b,answerRows,raw,chat,orientation,person]=await Promise.all([read(root(id)+'/bank-v2.json').then(v=>v||read(root(id)+'/bank.json')),readRows(root(id)+'/answers/'),read('participants/'+id+'/sessions/W10/record.json'),read('participants/'+id+'/sessions/W10/chat/session.json'),read('participants/'+id+'/sessions/W10/orientation.json'),research.getParticipantReadOnly(id)]);
+  const [b,answerRows,raw,chat,orientation,person]=await Promise.all([readExistingBank(id),readRows(root(id)+'/answers/'),read('participants/'+id+'/sessions/W10/record.json'),read('participants/'+id+'/sessions/W10/chat/session.json'),read('participants/'+id+'/sessions/W10/orientation.json'),research.getParticipantReadOnly(id)]);
   const variant=['free','supported'].includes(raw?.ai_variant)?raw.ai_variant:chat?.started_at&&['free','supported'].includes(chat.ai_variant)?chat.ai_variant:'';
-  return {participant_id:id,condition_at_time:raw?.condition_at_time||'',condition_source:raw?.condition_at_time?'W10任务记录':'未记录',ai_variant:variant,variant_source:variant?(variant===raw?.ai_variant?'W10任务记录':'W10聊天会话'):'未记录',current_condition:['A','B'].includes(person.condition)?person.condition:'',orientation_mode:orientation?.mode||'',bank:b,records:answerRows.filter(x=>!x.is_test&&String(x.schema_version)===REVIEW_SCHEMA&&validV2(x.answers,x.record_id===OVERALL_ID)),raw_answer_count:answerRows.length};
+  return {participant_id:id,condition_at_time:raw?.condition_at_time||'',condition_source:raw?.condition_at_time?'W10任务记录':'未记录',ai_variant:variant,variant_source:variant?(variant===raw?.ai_variant?'W10任务记录':'W10聊天会话'):'未记录',current_condition:['A','B'].includes(person?.condition)?person.condition:'',orientation_mode:orientation?.mode||'',bank:b,records:answerRows.filter(x=>!x.is_test&&String(x.schema_version)===REVIEW_SCHEMA&&validV2(x.answers,x.record_id===OVERALL_ID)),raw_answer_count:answerRows.length};
  }));
  router.get('/design-review-admin/export',requireAdmin,handle(async req=>{
   const id=normalizeParticipantId(req.query?.participant_id);
   if(!ids.includes(id))throw fail('请指定正式学生编号（S01—S30）');
-  return {participant_id:id,bank:await read(root(id)+'/bank-v2.json')||await read(root(id)+'/bank.json'),records:await records(id),rewrites:await rewrites(id)};
+  return {participant_id:id,bank:await readExistingBank(id),records:await records(id),rewrites:await rewrites(id)};
  }));
 }

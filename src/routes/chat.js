@@ -157,7 +157,9 @@ router.post('/chat/send', imageUpload.single('image'), async (req, res) => {
     const useResponsiveV2 = scaffoldV2Enabled({participantId:id,variant:state.ai_variant});
     const variantRules = useResponsiveV2 ? AI_VARIANT_RUNTIME_RULES_V2 : (AI_VARIANT_RUNTIME_RULES[state.ai_variant] || AI_VARIANT_RUNTIME_RULES.free);
     const variantResponseRules = `【回答规则】\n${variantRules.map(x => `- ${x}`).join('\n')}`;
-    const baseTaskContextText = state.workshop ? `${WORKSHOP_AI_CONTEXT}\n\n` : firstStudentTurn ? `${await researchService.hiddenContextForChat(sid)}\n\n` : '';
+    const readingTransfer=['W11','W12'].includes(sid);
+    const readingContext='【当前任务已切换】现在是辅助阅读装置设计，为手部活动不便的同龄人设计辅助阅读纸质书籍的装置。只绘制、修改图纸，不制作实物。此前辅助绘画装置任务已经结束；不得沿用其重量、材料和测试要求。学生明确谈到旧任务时，简洁说明已切换，并回应实际问题。正常提供普通AI帮助，不主动训练求助策略，不强制提问或反思。';
+    const baseTaskContextText = state.workshop ? `${WORKSHOP_AI_CONTEXT}\n\n` : readingTransfer ? `${await researchService.hiddenContextForChat(sid)}\n${readingContext}\n\n` : firstStudentTurn ? `${await researchService.hiddenContextForChat(sid)}\n\n` : '';
     const phaseContext = state.workshop ? `当前活动：${({portfolio:'整理作品档案',review:'观察同伴作品并提出具体改进建议',improve:'判断同伴建议并自主修改及验证'})[workshopPhase]||'作品完善'}。请结合学生真实问题提供帮助，不替学生编造观察、评价或测试结论。` : pendingTaskStep ? `当前活动阶段：${pendingTaskStep.label}。请根据学生具体提问、检查事实与真实进度提供帮助，不得替学生编造检查或测试结论。` : '';
     const taskContextText = `${baseTaskContextText}${phaseContext ? `【当前活动阶段】\n${phaseContext}\n\n` : ''}`;
     const hidden = `${taskContextText}${commonResponseRules}\n\n${variantResponseRules}\n\n【学生实际输入】\n${message}`;
