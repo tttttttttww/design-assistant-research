@@ -1,6 +1,6 @@
 import {randomUUID,createHash} from 'node:crypto';
 import multer from 'multer';
-import {parseRecallWorkbook,matchRecallReference} from '../utils/recallWorkbook.js';
+import {parseRecallWorkbook,matchRecallReference,selectRequiredRecall} from '../utils/recallWorkbook.js';
 import {storageService as storage} from '../services/storageService.js';
 import {researchService as research} from '../services/researchService.js';
 import {isAllowedParticipant,normalizeParticipantId} from '../utils/validators.js';
@@ -8,7 +8,7 @@ import {requireAdmin} from '../middleware/auth.js';
 import {validV2,REVIEW_SCHEMA,OVERALL_ID} from '../../public/js/design-review-model.js';
 
 const sessions=['W3','W4','W5','W6','W7','W8','W9','W10'];
-const BANK_FILE='bank-v5.json';
+const BANK_FILE='bank-v6.json';
 const REFERENCE_POINTER='common-recall-reference-v1/current.json';
 const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:2*1024*1024,files:1}}).single('workbook');
 async function readReference(){const p=await read(REFERENCE_POINTER);if(!p)return null;if(!/^[a-f0-9]{64}$/.test(p.revision))throw Error('invalid reference revision');const v=await read('common-recall-reference-v1/versions/'+p.revision+'.json');if(!v||v.revision!==p.revision)throw Error('reference workbook unavailable');return v;}
@@ -73,7 +73,24 @@ function importedPairs(rows,sid){
 }
 async function bank(id,{refresh=false}={}){
  const key=bankPath(id),reference=await readReference(),frozen=await read(key);if(frozen&&!refresh&&String(frozen.reference_revision||'')===String(reference?.revision||''))return frozen;
- const previous=frozen||await read(root(id)+'/bank-v4.json')||await read(root(id)+'/bank-v3.json')||await read(root(id)+'/bank-v2.json')||await read(root(id)+'/bank.json'),items=[...(previous?.items||[])],coverage=[];
+ const previous=frozen||await read(root(id)+'/bank-v5.json')||await read(root(id)+'/bank-v4.json')||await read(root(id)+'/bank-v3.json')||await read(root(id)+'/bank-v2.json')||await read(root(id)+'/bank.json'),items=[...(previous?.items||[])],coverage=[];
+ // The already uploaded reference is independent of slow/unavailable historical cloud scans.
+ // Old banks and answer objects remain unchanged. Rebuild all 30 from the same fixed scope.
+ if(reference&&ids.includes(id)){
+  const prior=[...items,...(previous?.pending_extra_items||[])],a=currentAnswers(await records(id)),required=[],pending=[];
+  for(const sid of sessions){
+   const c=previous?.coverage?.find(x=>x.source_session_id===sid);
+   const source=prior.filter(x=>x.source_session_id===sid&&usablePair(x));
+   const expected=(reference.byStudent[id]||[]).filter(x=>x.source_session_id===sid);
+   const {items:selected,extras,...counts}=selectRequiredRecall(source,expected,a);
+   required.push(...selected);pending.push(...extras);
+   coverage.push({...c,source_session_id:sid,errors:c?.errors||[],cloud_scan_status:c?'沿用上次历史读取结果，未重新扫描':'未完成云端历史扫描；Excel独立补齐',...counts});
+  }
+  if(required.length!==reference.counts[id].eligible||new Set(required.map(x=>x.record_id)).size!==required.length)throw fail('Excel覆盖校验未通过；请联系老师',409);
+  const known=new Set([...required,...pending].map(x=>x.record_id));
+  const unresolved=Object.keys(a).filter(x=>x!==OVERALL_ID&&!known.has(x));
+  return write(key,{items:required,pending_extra_items:pending,unresolved_answer_ids:unresolved,excluded_legacy_count:prior.filter(x=>!usablePair(x)).length,coverage,bank_revision:'20261212-v6',reference_revision:reference.revision,reference_expected:reference.counts[id].eligible,created_at:new Date().toISOString(),source_note:'必答题严格按已上传Excel；云端未匹配原文及历史答案保留待核实，不自动认定重复。'});
+ }
  const merge=incoming=>{
  // Match copies across sources one-to-one rather than collapsing repeated real interactions.
  // Within a source, only a stable identical record ID or the same nonempty original
@@ -101,12 +118,12 @@ async function bank(id,{refresh=false}={}){
  // Reconcile each workbook row against exactly one eligible historical record; never replace an existing record ID or answer.
  if(reference&&ids.includes(id))for(const c of coverage){const local=validItems.filter(x=>x.source_session_id===c.source_session_id),expected=(reference.byStudent[id]||[]).filter(x=>x.source_session_id===c.source_session_id),original=local.length;Object.assign(c,matchRecallReference(local,expected));validItems.push(...local.slice(original));}
  validItems.sort((a,b)=>sessions.indexOf(a.source_session_id)-sessions.indexOf(b.source_session_id)||String(a.created_at||'').localeCompare(String(b.created_at||'')));
- const result={items:validItems,excluded_legacy_count:excluded.length,coverage,bank_revision:'20261212-v5',reference_revision:reference?.revision||'',reference_expected:reference?.counts?.[id]?.eligible??null,created_at:new Date().toISOString(),source_note:'真实可配对历史记录；未匹配的导入行与读取异常保留在覆盖说明，不猜测对话。旧题库不覆盖。'};
+ const result={items:validItems,excluded_legacy_count:excluded.length,coverage,bank_revision:'20261212-v6',reference_revision:reference?.revision||'',reference_expected:reference?.counts?.[id]?.eligible??null,created_at:new Date().toISOString(),source_note:'真实可配对历史记录；未匹配的导入行与读取异常保留在覆盖说明，不猜测对话。旧题库不覆盖。'};
  // Freeze only after all reads succeed; a transient storage error must not permanently freeze an empty bank.
  if(coverage.some(x=>x.errors.length))throw fail('部分历史记录暂时无法读取，请重试或联系老师。',503);
  return write(key,result);
 }
-async function readExistingBank(id){return await read(bankPath(id))||await read(root(id)+'/bank-v4.json')||await read(root(id)+'/bank-v3.json')||await read(root(id)+'/bank-v2.json')||await read(root(id)+'/bank.json');}
+async function readExistingBank(id){return await read(bankPath(id))||await read(root(id)+'/bank-v5.json')||await read(root(id)+'/bank-v4.json')||await read(root(id)+'/bank-v3.json')||await read(root(id)+'/bank-v2.json')||await read(root(id)+'/bank.json');}
 async function records(id){
  const prefix=root(id)+'/answers/';
  const objects=await storage.listObjects(prefix),out=[];
@@ -133,7 +150,7 @@ export function installDesignReview(router){
   const {byStudent,...summary}=reference;return summary;
  }));
  router.get('/design-review-admin/reference-workbook',requireAdmin,handle(async()=>{const reference=await readReference();if(!reference)return {configured:false};const {byStudent,...summary}=reference;return {configured:true,...summary};}));
- router.get('/design-review',handle(async req=>{const id=await student(req);const b=await bank(id);const settings=await research.getSettings();const allow=settings.active_session_id==='W10'&&await rewriteAllowed(id);return {...b,review_schema:REVIEW_SCHEMA,answers:currentAnswers(await records(id)),rewrite_allowed:allow,rewrites:allow?await rewrites(id):{}};}));
+ router.get('/design-review',handle(async req=>{const id=await student(req);const b=await bank(id);const settings=await research.getSettings();const allow=settings.active_session_id==='W10'&&await rewriteAllowed(id);const {pending_extra_items,unresolved_answer_ids,...studentBank}=b;const a=currentAnswers(await records(id)),visible=new Set([...b.items.map(x=>x.record_id),OVERALL_ID]);return {...studentBank,review_schema:REVIEW_SCHEMA,answers:Object.fromEntries(Object.entries(a).filter(([k])=>visible.has(k))),rewrite_allowed:allow,rewrites:allow?await rewrites(id):{}};}));
  router.get('/design-review/status',handle(async req=>{const id=await student(req),p=await reviewProgress(id),s=await research.getSettings();return s.active_session_id==='W10'?p:{...p,complete:p.survey_complete,rewrite_allowed:false};}));
  router.post('/design-review/rewrite',handle(async req=>{
  const id=await student(req,true);if((await research.getSettings()).active_session_id!=='W10'||!await rewriteAllowed(id))throw fail('本活动未开放',403);
@@ -160,7 +177,7 @@ export function installDesignReview(router){
  // Explicit teacher refresh appends newly recovered questions; never deletes existing banks or answer objects.
  router.post('/design-review-admin/refresh/:id',requireAdmin,handle(async req=>{
   const id=normalizeParticipantId(req.params.id);if(!ids.includes(id))throw fail('请指定正式学生编号（S01—S30）');
-  const b=await bank(id,{refresh:true}),a=currentAnswers(await records(id));return {participant_id:id,total:b.items.length,answered:b.items.filter(x=>a[x.record_id]).length,overall_complete:!!a[OVERALL_ID],reference_expected:b.reference_expected,reference_revision:b.reference_revision,coverage:b.coverage};
+  const b=await bank(id,{refresh:true}),a=currentAnswers(await records(id));return {participant_id:id,total:b.items.length,answered:b.items.filter(x=>a[x.record_id]).length,overall_complete:!!a[OVERALL_ID],reference_expected:b.reference_expected,reference_revision:b.reference_revision,pending_extra_count:b.pending_extra_items?.length||0,unresolved_answer_count:b.unresolved_answer_ids?.length||0,coverage:b.coverage};
  }));
  // Independent read-only export of the common two-question survey, never the supported-only rewrites.
  router.get('/design-review-admin/common-survey/:id',requireAdmin,handle(async req=>{
@@ -168,7 +185,7 @@ export function installDesignReview(router){
   if(!ids.includes(id))throw fail('请指定正式学生编号（S01—S30）');
   const [b,answerRows,raw,chat,orientation,person,reference]=await Promise.all([readExistingBank(id),readRows(root(id)+'/answers/'),read('participants/'+id+'/sessions/W10/record.json'),read('participants/'+id+'/sessions/W10/chat/session.json'),read('participants/'+id+'/sessions/W10/orientation.json'),research.getParticipantReadOnly(id),readReference()]);
   const variant=['free','supported'].includes(raw?.ai_variant)?raw.ai_variant:chat?.started_at&&['free','supported'].includes(chat.ai_variant)?chat.ai_variant:'';
-  return {participant_id:id,reference_revision:reference?.revision||'',reference_expected:reference?.counts?.[id]?.eligible??null,condition_at_time:raw?.condition_at_time||'',condition_source:raw?.condition_at_time?'W10任务记录':'未记录',ai_variant:variant,variant_source:variant?(variant===raw?.ai_variant?'W10任务记录':'W10聊天会话'):'未记录',current_condition:['A','B'].includes(person?.condition)?person.condition:'',orientation_mode:orientation?.mode||'',bank:b,records:answerRows.filter(x=>!x.is_test&&String(x.schema_version)===REVIEW_SCHEMA&&validV2(x.answers,x.record_id===OVERALL_ID)),raw_answer_count:answerRows.length};
+  return {participant_id:id,reference_revision:reference?.revision||'',reference_expected:reference?.counts?.[id]?.eligible??null,condition_at_time:raw?.condition_at_time||'',condition_source:raw?.condition_at_time?'W10任务记录':'W10历史组别缺少原始依据（不得以当前名单替代）',ai_variant:variant,variant_source:variant?(variant===raw?.ai_variant?'W10任务记录':'W10聊天会话'):'W10无可确认的实际AI使用模式',current_condition:['A','B'].includes(person?.condition)?person.condition:'',orientation_mode:orientation?.mode||'',bank:b,records:answerRows.filter(x=>!x.is_test&&String(x.schema_version)===REVIEW_SCHEMA&&validV2(x.answers,x.record_id===OVERALL_ID)),raw_answer_count:answerRows.length};
  }));
  router.get('/design-review-admin/export',requireAdmin,handle(async req=>{
   const id=normalizeParticipantId(req.query?.participant_id);
