@@ -7,15 +7,16 @@ const allDates=$('commonRecallAllDates'),refreshButton=$('commonRecallRefresh');
 const referencePanel=document.createElement('section');
 referencePanel.className='notice';
 referencePanel.style.margin='12px 0';
-referencePanel.innerHTML='<strong>历史对话Excel核对基准</strong><p class="small">导入原始实验AI对话xlsx（实验组B、对照组A两个工作表）。文件只存入当前研究的私有云存储，不写入公开仓库。W3—W10有效问答逐条匹配，已有作答保留；额外云端有效问答单独标记。</p><div class="row" style="flex-wrap:wrap;gap:8px"><input type="file" id="recallReferenceFile" accept=".xlsx" aria-label="原始AI对话Excel"><button class="btn secondary" type="button" id="recallReferenceUpload">导入Excel并更新全班题库</button></div><p id="recallReferenceStatus" role="status" aria-live="polite" class="small">正在检查Excel基准…</p>';
+referencePanel.innerHTML='<strong>历史对话Excel核对基准</strong><p class="small">导入原始实验AI对话xlsx（实验组B、对照组A两个工作表）。文件只存入当前研究的私有云存储，不写入公开仓库。学生必答范围以已上传Excel有效问答为准，已答保留；云端未匹配记录及作答单独存档，待核实。已导入的文件无需再次上传。</p><div class="row" style="flex-wrap:wrap;gap:8px"><input type="file" id="recallReferenceFile" accept=".xlsx" aria-label="原始AI对话Excel"><button class="btn secondary" type="button" id="recallReferenceUpload">导入Excel并更新全班题库</button></div><p id="recallReferenceStatus" role="status" aria-live="polite" class="small">正在检查Excel基准…</p>';
 status.before(referencePanel);
 const referenceStatus=$('recallReferenceStatus'),referenceUpload=$('recallReferenceUpload'),referenceFile=$('recallReferenceFile');
 async function referenceRequest(options={}){const r=await fetch('/express/api/design-review-admin/reference-workbook',{credentials:'same-origin',cache:'no-store',...options});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'请求失败 '+r.status);return d;}
-const showReference=d=>{referenceStatus.textContent=d.configured===false?'尚未导入Excel基准。当前云端题库不能证明与原始Excel逐条一致。':'已导入Excel：原始记录 '+d.raw+' 条；W3—W10有效问答 '+d.eligible+' 条；非本阶段 '+d.outside+' 条；排除 '+d.excluded+' 条。覆盖30个编号。请检查题库覆盖核查表。';};
+let baselineTotal=null;
+const showReference=d=>{baselineTotal=d.configured===false?null:Number(d.eligible);referenceStatus.textContent=d.configured===false?'尚未导入Excel基准。当前云端题库不能证明与原始Excel逐条一致。':'已导入Excel：原始记录 '+d.raw+' 条；W3—W10有效问答 '+d.eligible+' 条；非本阶段 '+d.outside+' 条；排除 '+d.excluded+' 条。覆盖30个编号。请检查题库覆盖核查表。';};
 referenceRequest().then(showReference).catch(e=>{referenceStatus.textContent='Excel基准读取失败：'+e.message;});
 referenceUpload.onclick=async()=>{
  const file=referenceFile.files?.[0];if(!file){referenceStatus.textContent='请先选择原始AI对话Excel。';return;}
- if(!confirm('确认以这份Excel作为历史对话核查基准？旧答卷不会删除；未在Excel中的云端有效记录保留并单独标记。'))return;
+ if(!confirm('确认以这份Excel作为历史对话核查基准？旧答卷不会删除；未匹配的云端记录暂不进入学生必答题库，原文与已有作答保留。'))return;
  referenceUpload.disabled=true;refreshButton.disabled=true;button.disabled=true;auditButton.disabled=true;
  try{const form=new FormData();form.append('workbook',file);referenceStatus.textContent='正在导入并核对Excel…';const d=await referenceRequest({method:'POST',body:form});showReference(d);referenceFile.value='';refreshButton.disabled=false;refreshButton.click();}
  catch(e){referenceStatus.textContent='导入失败：'+e.message;refreshButton.disabled=false;button.disabled=false;auditButton.disabled=false;}
@@ -40,23 +41,42 @@ function toRows(d,day){
  });
 }
 const auditButton=$('commonRecallAudit');
-const auditHeaders=['学生编号','当前名单组别（非历史回填）','W10历史组别','W10实际AI模式','W10教学活动模式','来源课次','冻结题库状态','题库生成时间','冻结题数','所选日期已答题数','全部日期已答题数','所选日期整体原因已答','全部日期整体原因已答','源记录消息数','线上候选配对数','补充资料行数','补充资料配对数','读取异常','原始答卷记录数','有效V2记录数','题库外作答数','本次排除的旧题数','Excel基准状态','Excel应有题数（本课次）','匹配已有题数','本次补入题数','未覆盖Excel题数','Excel之外的云端题数'];
+const pendingButton=document.createElement('button');pendingButton.type='button';pendingButton.className='btn secondary';pendingButton.textContent='下载待核实云端对话及历史作答 CSV';auditButton.after(pendingButton);
+pendingButton.onclick=async()=>{
+ pendingButton.disabled=true;const rows=[],failed=[];
+ try{
+ for(let i=1;i<=30;i++){const id='S'+String(i).padStart(2,'0');status.textContent='正在读取待核实记录 '+id+'（'+i+'/30）';try{
+ const d=await get(id),bank=d.bank;if(!bank||bank.bank_revision!=='20261212-v6'||bank.reference_revision!==d.reference_revision)throw Error('请先更新题库');
+ const pending=bank.pending_extra_items||[],latest=new Map();
+ for(const a of d.records){const old=latest.get(a.record_id);if(!old||String(old.saved_at)<=String(a.saved_at))latest.set(a.record_id,a);}
+ for(const x of pending){const a=latest.get(x.record_id);rows.push([id,x.source_session_id,x.record_id,x.created_at,x.prompt,x.reply,x.source,x.source_ai_variant,x.review_status,a?.saved_at||'',a?JSON.stringify(a.answers):'']);}
+ for(const rid of bank.unresolved_answer_ids||[]){const a=latest.get(rid);if(a)rows.push([id,a.source_session_id||'',rid,'','','','','','原题暂未关联，保留原作答',a.saved_at||'',JSON.stringify(a.answers)]);}
+ }catch(e){failed.push(id);}}
+ const h=['学生编号','来源课次','记录ID','原始时间','学生提问原文','AI回复原文','题库来源','原始回复AI模式','核实状态','已有作答提交时间','已有作答原始选项'];
+ const csv='\uFEFF'+[h,...rows].map(r=>r.map(quote).join(',')).join('\r\n'),u=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');
+ a.href=u;a.download='AI求助后行为回忆-待核实云端记录'+(failed.length?'-部分读取':'')+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1500);
+ status.textContent='待核实记录已导出 '+rows.length+' 条。'+(failed.length?'读取失败或未更新：'+failed.join('、'):'全部30人读取成功。');
+ }finally{pendingButton.disabled=false;}
+};
+const auditHeaders=['学生编号','当前名单组别（非历史回填）','W10历史组别','W10实际AI模式','W10教学活动模式','来源课次','冻结题库状态','题库生成时间','冻结题数','所选日期已答题数','全部日期已答题数','所选日期整体原因已答','全部日期整体原因已答','源记录消息数','线上候选配对数','补充资料行数','补充资料配对数','读取异常','原始答卷记录数','有效V2记录数','题库外作答数','本次排除的旧题数','Excel基准状态','Excel应有题数（本课次）','匹配已有题数','本次补入题数','未覆盖Excel题数','Excel之外的云端题数（待核实，不计必答）','待核实记录中已答数','原题暂未关联的答卷数','云端历史扫描状态','W10历史组别来源','W10实际AI模式来源'];
 function auditRows(d,day){
  const items=d.bank?.items||[],cov=d.bank?.coverage||[],valid=d.records,all=new Set(valid.map(x=>x.record_id)),dated=new Set(valid.filter(x=>sameDay(x.saved_at,day)).map(x=>x.record_id)),ids=new Set(items.map(x=>x.record_id));
- const state=!d.bank?'未生成题库':d.bank.bank_revision!=='20261212-v5'?'旧题库（请刷新）':items.length?'已更新非空题库':'已更新空题库';
- const referenceState=!d.reference_revision?'未导入Excel':d.bank?.reference_revision!==d.reference_revision?'基准已导入、题库待更新':'已按Excel核对';
+ const state=!d.bank?'未生成题库':d.bank.bank_revision!=='20261212-v6'?'旧题库（请刷新）':items.length?'已更新非空题库':'已更新空题库';
+ const referenceState=!d.reference_revision?'未导入Excel':d.bank?.reference_revision!==d.reference_revision||d.bank?.bank_revision!=='20261212-v6'?'基准已导入、题库待更新':'已按Excel核对';
  return ['W3','W4','W5','W6','W7','W8','W9','W10'].map(sid=>{
  const sub=items.filter(x=>x.source_session_id===sid),c=cov.find(x=>x.source_session_id===sid);
- return [d.participant_id,d.current_condition,d.condition_at_time,d.ai_variant,d.orientation_mode,sid,state,d.bank?.created_at||'',d.bank?sub.length:'',d.bank?sub.filter(x=>dated.has(x.record_id)).length:'',d.bank?sub.filter(x=>all.has(x.record_id)).length:'',dated.has(OVERALL_ID)?1:0,all.has(OVERALL_ID)?1:0,c?.message_count??'',c?.candidate_pairs??'',c?.import_rows??'',c?.import_pairs??'',(c?.errors||[]).join('；'),d.raw_answer_count,valid.length,[...all].filter(x=>x!==OVERALL_ID&&!ids.has(x)).length,d.bank?.excluded_legacy_count??'',referenceState,c?.reference_count??'',c?.reference_matched??'',c?.reference_added??'',c?.reference_uncovered??'',c?.cloud_extra??''];
+ return [d.participant_id,d.current_condition,d.condition_at_time,d.ai_variant,d.orientation_mode,sid,state,d.bank?.created_at||'',d.bank?sub.length:'',d.bank?sub.filter(x=>dated.has(x.record_id)).length:'',d.bank?sub.filter(x=>all.has(x.record_id)).length:'',dated.has(OVERALL_ID)?1:0,all.has(OVERALL_ID)?1:0,c?.message_count??'',c?.candidate_pairs??'',c?.import_rows??'',c?.import_pairs??'',(c?.errors||[]).join('；'),d.raw_answer_count,valid.length,[...all].filter(x=>x!==OVERALL_ID&&!ids.has(x)).length,d.bank?.excluded_legacy_count??'',referenceState,c?.reference_count??'',c?.reference_matched??'',c?.reference_added??'',c?.reference_uncovered??'',c?.cloud_extra??'',(d.bank?.pending_extra_items||[]).filter(x=>x.source_session_id===sid&&all.has(x.record_id)).length,d.bank?.unresolved_answer_ids?.length??0,c?.cloud_scan_status||'',d.condition_source,d.variant_source];
  });
 }
 if(refreshButton)refreshButton.onclick=async()=>{
  refreshButton.disabled=true;button.disabled=true;auditButton.disabled=true;referenceUpload.disabled=true;if(allDates)allDates.disabled=true;dayInput.disabled=true;
- const failed=[],empty=[],mismatch=[];let total=0,answered=0,overall=0,expected=0,covered=0,extra=0,referenceStudents=0;
+ const failed=[],empty=[],mismatch=[];let total=0,answered=0,overall=0,expected=0,covered=0,extra=0,referenceStudents=0,unresolved=0;
+ try{const ref=await referenceRequest();showReference(ref);}catch(e){referenceStatus.textContent='Excel基准读取失败：'+e.message;}
+ async function refreshOne(id){let last;for(let attempt=0;attempt<3;attempt++){try{const r=await fetch('/express/api/design-review-admin/refresh/'+id,{method:'POST',credentials:'same-origin',cache:'no-store'}),d=await r.json();if(!r.ok||d.participant_id!==id)throw Error(d.error||'读取失败');return d;}catch(e){last=e;}}throw last;}
  try{
  for(let i=1;i<=30;i++){const id='S'+String(i).padStart(2,'0');status.textContent='正在更新 '+id+'（'+i+'/30）';
- try{const r=await fetch('/express/api/design-review-admin/refresh/'+id,{method:'POST',credentials:'same-origin',cache:'no-store'}),d=await r.json();if(!r.ok||d.participant_id!==id)throw Error(d.error||'读取失败');total+=d.total;answered+=d.answered;overall+=Number(!!d.overall_complete);if(d.reference_revision){referenceStudents++;expected+=Number(d.reference_expected||0);const c=d.coverage||[],count=c.reduce((n,x)=>n+Number(x.reference_count||0),0),ok=c.reduce((n,x)=>n+Number(x.reference_matched||0)+Number(x.reference_added||0),0);covered+=ok;extra+=c.reduce((n,x)=>n+Number(x.cloud_extra||0),0);if(count!==d.reference_expected||ok!==d.reference_expected)mismatch.push(id)}if(!d.total)empty.push(id)}catch(e){failed.push(id)}}
- status.textContent='更新结束：'+(30-failed.length)+'/30人，题库共'+total+'条，已答'+answered+'条；总体原因已答'+overall+'人。'+(empty.length?'无可配对记录（需核对原始数据）：'+empty.join('、')+'。':'')+(failed.length?'读取失败（不是零记录）：'+failed.join('、')+'。':'')+(referenceStudents?' Excel覆盖 '+covered+'/'+expected+' 条；Excel之外的云端题数 '+extra+'。'+(mismatch.length?'覆盖不一致：'+mismatch.join('、')+'。':''):' 未导入Excel或未完成基准核对。')+' 建议下载题库覆盖核查。';
+ try{const d=await refreshOne(id);total+=d.total;unresolved+=Number(d.unresolved_answer_count||0);answered+=d.answered;overall+=Number(!!d.overall_complete);if(d.reference_revision){referenceStudents++;expected+=Number(d.reference_expected||0);const c=d.coverage||[],count=c.reduce((n,x)=>n+Number(x.reference_count||0),0),ok=c.reduce((n,x)=>n+Number(x.reference_matched||0)+Number(x.reference_added||0),0);covered+=ok;extra+=c.reduce((n,x)=>n+Number(x.cloud_extra||0),0);if(count!==d.reference_expected||ok!==d.reference_expected||d.total!==d.reference_expected)mismatch.push(id)}if(!d.total)empty.push(id)}catch(e){failed.push(id)}}
+ status.textContent='更新结束：'+(30-failed.length)+'/30人，题库共'+total+'条，已答'+answered+'条；总体原因已答'+overall+'人。'+(empty.length?'无可配对记录（需核对原始数据）：'+empty.join('、')+'。':'')+(failed.length?'读取失败（不是零记录）：'+failed.join('、')+'。':'')+(referenceStudents?' Excel覆盖 '+covered+'/'+(baselineTotal??expected)+' 条；待核实云端记录 '+extra+' 条（不计入必答）；原题暂未关联的历史答卷 '+unresolved+' 条。'+(mismatch.length?'覆盖不一致：'+mismatch.join('、')+'。':''):' 未导入Excel或未完成基准核对。')+(referenceStudents===30&&failed.length===0&&mismatch.length===0&&baselineTotal!==null&&covered===baselineTotal&&total===baselineTotal?' 必答题库覆盖校验通过。':' 必答题库尚未通过全班覆盖校验。')+' 建议下载题库覆盖核查。';
  }finally{refreshButton.disabled=false;button.disabled=false;auditButton.disabled=false;referenceUpload.disabled=false;if(allDates)allDates.disabled=false;dayInput.disabled=!!allDates?.checked;}
 };
 auditButton.onclick=async()=>{
