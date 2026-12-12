@@ -50,12 +50,12 @@ export function matchRecallReference(items,referenceItems){
 // Prefer a previously answered, unambiguous exact pair; never transfer answers by fuzzy similarity.
 export function selectRequiredRecall(candidates,referenceItems,answers={}){
  const items=[],claimed=new Set();let matched=0,added=0;
- const unique=[...new Map(candidates.map(x=>[x.record_id,x])).values()];
+ const unique=[...new Map(candidates.map(x=>[x.record_id,x])).values()],referenceIds=new Set(referenceItems.map(x=>x.record_id));
  for(const x of referenceItems){
   const available=unique.filter(y=>!claimed.has(y.record_id)&&y.source_session_id===x.source_session_id&&norm(y.prompt)===norm(x.prompt)&&norm(y.reply)===norm(x.reply));
   const sameId=available.find(y=>y.record_id===x.record_id);
-  const sameTime=available.filter(y=>y.created_at&&y.created_at===x.created_at&&y.record_id!==x.record_id);
-  const other=available.filter(y=>y.record_id!==x.record_id);
+  const other=available.filter(y=>!referenceIds.has(y.record_id));
+  const sameTime=other.filter(y=>y.created_at&&y.created_at===x.created_at);
   const sameTextRefs=referenceItems.filter(y=>y.source_session_id===x.source_session_id&&norm(y.prompt)===norm(x.prompt)&&norm(y.reply)===norm(x.reply)).length;
   const proven= sameTime.length===1?sameTime[0]:sameTextRefs===1&&other.length===1?other[0]:null;
   const selected=sameId&&answers[sameId.record_id]?sameId:proven&&answers[proven.record_id]?proven:sameId||proven;
