@@ -67,3 +67,7 @@ body{background:radial-gradient(ellipse at 10% 5%,#e3f3ef,transparent 55%),radia
 .quick-lecture .rv-stage{margin:8px 0}
 .quick-lecture #lectureError:empty{display:none}
 @media(max-width:850px){.quick-lecture .quick-layout{grid-template-columns:1fr}.quick-lecture .quick-main{padding:12px}.quick-lecture .lecture-top,.quick-lecture .lecture-bottom{padding:8px 12px}.quick-lecture .lecture-top{flex-wrap:wrap}.quick-lecture .lecture-title h1{font-size:25px}}
+
+/* Refined typography and toolbar density. */
+.quick-lecture .lecture-title h1{font-size:clamp(23px,2.3vw,32px)}.quick-lecture .lecture-title h2{font-size:15px;line-height:1.6}.quick-lecture .lecture-note strong{font-size:14px}.quick-lecture .lecture-note p{font-size:15px;line-height:1.65}.quick-lecture .quick-question>h3{font-size:17px;line-height:1.55}.quick-lecture .quick-question .lecture-answer{font-size:15px;line-height:1.65}.quick-lecture .lecture-notes>h3{font-size:16px}.quick-lecture .lecture-top,.quick-lecture .lecture-bottom{flex-wrap:wrap}.quick-lecture .quick-question,.quick-lecture .visual-stage{min-width:0}.quick-lecture .lecture-nav select{font-size:13px;padding:8px 10px}.invite-card #openStudent[hidden]{display:none!important}
+@media(min-width:1600px){.quick-lecture .lecture-note p,.quick-lecture .lecture-title h2{font-size:17px}.quick-lecture .lecture-note strong{font-size:16px}}
