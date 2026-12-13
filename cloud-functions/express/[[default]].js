@@ -14,6 +14,7 @@ import evidenceStudioRoutes from '../../src/routes/evidenceStudio.js';
 import learningStudioRoutes from '../../src/routes/learningStudio.js';
 import historyArchiveRoutes from '../../src/routes/historyArchive.js';
 import supervisedRoutes from '../../src/routes/supervised.js';
+import networkLessonRoutes from '../../src/routes/networkLesson.js';
 import { securityMiddleware } from '../../src/middleware/security.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -24,6 +25,7 @@ app.use(express.urlencoded({ extended: true, limit: '12mb' }));
 app.use(cookieParser());
 app.use(express.static(join(__dirname, '../../../public')));
 app.get('/health', (req, res) => { res.setHeader('Cache-Control','no-store, max-age=0'); res.json({ ok: true, version: 'course-v12.7.1-live-vote', release: '20261204r1', runtime: 'edgeone-pages-express' }); });
+app.use('/api', networkLessonRoutes);
 app.use('/api', classroomLabRoutes);
 app.use('/api', workshopRoutes);
 app.use('/api', authRoutes);
