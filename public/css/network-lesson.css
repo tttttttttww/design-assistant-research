@@ -83,3 +83,5 @@ body{background:radial-gradient(ellipse at 10% 5%,#e3f3ef,transparent 55%),radia
 
 /* Concise classroom view; teacher reference is available without crowding the projection. */
 .quick-lecture .lecture-more{margin:10px 0 4px;border-top:1px solid #e5ecee;padding-top:8px}.quick-lecture .lecture-more summary{cursor:pointer;font-size:13px;font-weight:600;color:#477a79;padding:5px 0}.quick-lecture .lecture-detail-notes{padding:6px 10px;background:#f6f9fa;border-radius:8px}.quick-lecture .lecture-detail-notes .lecture-note p{font-size:15px;line-height:1.55}.quick-lecture .lecture-extra-example{font-size:14px;color:#476b77;line-height:1.5}.quick-lecture .lecture-notes>.lecture-note p{font-size:17px;line-height:1.55}.quick-lecture .lecture-notes>.lecture-note strong{font-size:16px}
+
+.quick-lecture .lecture-depth{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0;color:#577680;font-size:12px}.quick-lecture .lecture-depth button{border:1px solid #d3e3e7;background:#f3f8fa;color:#386d72}
