@@ -80,3 +80,6 @@ body{background:radial-gradient(ellipse at 10% 5%,#e3f3ef,transparent 55%),radia
 .rv-motion{pointer-events:none}.rv-svg .rv-caption{font-size:16px}.compact-subnet .ip-demo strong{font-size:12px;line-height:1.35}.quick-lecture .compact-subnet .ip-demo{grid-template-columns:28px repeat(4,minmax(0,1fr)) 92px}@media(prefers-reduced-motion:reduce){.rv-motion{display:none}}
 
 .rv-svg .rv-motion{pointer-events:none}.trial-view .two-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.quick-lecture .rv-stage svg{max-width:100%}
+
+/* Concise classroom view; teacher reference is available without crowding the projection. */
+.quick-lecture .lecture-more{margin:10px 0 4px;border-top:1px solid #e5ecee;padding-top:8px}.quick-lecture .lecture-more summary{cursor:pointer;font-size:13px;font-weight:600;color:#477a79;padding:5px 0}.quick-lecture .lecture-detail-notes{padding:6px 10px;background:#f6f9fa;border-radius:8px}.quick-lecture .lecture-detail-notes .lecture-note p{font-size:15px;line-height:1.55}.quick-lecture .lecture-extra-example{font-size:14px;color:#476b77;line-height:1.5}.quick-lecture .lecture-notes>.lecture-note p{font-size:17px;line-height:1.55}.quick-lecture .lecture-notes>.lecture-note strong{font-size:16px}
