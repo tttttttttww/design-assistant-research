@@ -14,7 +14,7 @@ const wrap=f=>async(req,res)=>{try{await f(req,res)}catch(e){if(!e.status)consol
 const classes=['1','2','3','4'];
 const roomKey=c=>root+'/rooms/'+c+'.json';
 const room=async c=>{if(![...classes,'T'].includes(c))throw err('班级无效');const r=await read(roomKey(c));if(!r)throw err('老师尚未开放本班',404);return r};
-const publicQuestions=questions.map(({key,explanation,...q})=>q);
+const publicQuestions=questions.map(({key,explanation,teaching,...q})=>q);
 router.use('/network-lesson',(req,res,next)=>{res.setHeader('Cache-Control','no-store');if(req.method==='POST'&&(!req.is('application/json')||req.get('X-Network-Lesson')!=='1'))return res.status(403).json({error:'请求校验失败'});next()});
 router.get('/network-lesson/admin',requireAdmin,wrap(async(req,res)=>{const rooms=(await Promise.all(classes.map(c=>read(roomKey(c))))).filter(Boolean);res.json({rooms,questions})}));
 router.post('/network-lesson/open',requireAdmin,wrap(async(req,res)=>{const c=String(req.body.classId||'');if(!classes.includes(c))throw err('班级无效');let r=await read(roomKey(c));if(!r)r={classId:c,id:token(),code:randomBytes(4).toString('hex').toUpperCase(),open:true,createdAt:Date.now()};else r.open=true;await write(roomKey(c),r);res.json(r)}));
