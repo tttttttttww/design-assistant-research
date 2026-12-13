@@ -127,3 +127,6 @@ body{background:radial-gradient(ellipse at 10% 5%,#e3f3ef,transparent 55%),radia
 .quick-lecture[data-density] .quick-main{scrollbar-width:thin;scrollbar-color:#afc5ca transparent}
 .quick-lecture[data-density] .lecture-bottom{padding-block:8px}
 @media(max-width:700px){.quick-lecture[data-density] .quick-layout{grid-template-columns:minmax(0,1fr)}}
+
+/* v39: keep the complete lesson explanation in view when changing demonstrations. */
+.quick-lecture[data-density] .lecture-notes>h3{padding-bottom:6px;border-bottom:1px solid #e4ecee}.quick-lecture[data-density] .lecture-note>p{line-height:1.6}.quick-lecture[data-density] .lecture-notes>.lecture-note{padding-block:7px}
