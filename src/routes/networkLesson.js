@@ -3,7 +3,7 @@ import { randomBytes, createHash } from 'node:crypto';
 import { storageService as storage } from '../services/storageService.js';
 import { requireAdmin } from '../middleware/auth.js';
 import { questions } from '../config/networkLessonQuestions.js';
-const router=express.Router(), root='network-lesson-20261214-v1';
+const router=express.Router(), root='network-lesson-20261214-v2';
 const hash=s=>createHash('sha256').update(String(s)).digest('hex');
 const token=()=>randomBytes(24).toString('hex');
 const validId=s=>/^[a-f0-9]{48}$/.test(String(s));

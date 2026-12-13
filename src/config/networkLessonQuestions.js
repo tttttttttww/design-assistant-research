@@ -1,45 +1,6 @@
 export const questions = [
   {
     "id": 1,
-    "lesson": 1,
-    "title": "互联网发展靠创新",
-    "q": "一条通信线路发生故障时，网状结构有什么优势？",
-    "options": [
-      "仍可能经其他路径通信",
-      "所有网络必然断开",
-      "不再需要网络协议"
-    ],
-    "key": 0,
-    "explanation": "网状结构提供可替代路径；统一协议使不同网络能通信。"
-  },
-  {
-    "id": 2,
-    "lesson": 2,
-    "title": "互联网应用新特征",
-    "q": "一个购物应用同时提供购物、支付和物流查询，体现什么变化？",
-    "options": [
-      "字符界面",
-      "应用融合",
-      "数据分包"
-    ],
-    "key": 1,
-    "explanation": "多种服务整合到同一应用，体现应用融合。"
-  },
-  {
-    "id": 3,
-    "lesson": 3,
-    "title": "互联网影响新体验",
-    "q": "用手机远程查看农田湿度、控制灌溉，属于什么应用？",
-    "options": [
-      "互联网＋农业",
-      "域名解析",
-      "文件传送"
-    ],
-    "key": 0,
-    "explanation": "互联网与农业融合，实现远程监测和控制。"
-  },
-  {
-    "id": 4,
     "lesson": 4,
     "title": "数据分包灵活传",
     "q": "中间节点收到数据包，暂存后送往下一站，称为什么？",
@@ -52,7 +13,7 @@ export const questions = [
     "explanation": "先接收和暂存，再转发。分包也使路径更灵活。"
   },
   {
-    "id": 5,
+    "id": 2,
     "lesson": 5,
     "title": "网络协议分层设",
     "q": "负责寻址和转发的IP协议位于哪一层？",
@@ -65,7 +26,7 @@ export const questions = [
     "explanation": "网络层负责寻址和转发；不同层各有分工。"
   },
   {
-    "id": 6,
+    "id": 3,
     "lesson": 6,
     "title": "数字身份辨设备",
     "q": "子网掩码为255.255.255.0时，哪两个地址属于同一子网？",
@@ -78,7 +39,7 @@ export const questions = [
     "explanation": "前三组为网络部分，网络号相同才是同一子网。"
   },
   {
-    "id": 7,
+    "id": 4,
     "lesson": 7,
     "title": "域名解析换编码",
     "q": "知道网站域名，怎样获得它的IP地址？",
@@ -91,7 +52,7 @@ export const questions = [
     "explanation": "DNS提供域名解析服务。"
   },
   {
-    "id": 8,
+    "id": 5,
     "lesson": 8,
     "title": "路由路径靠算法",
     "q": "路由器根据目的IP地址和路由表主要决定什么？",
@@ -104,7 +65,7 @@ export const questions = [
     "explanation": "路由器逐跳转发。"
   },
   {
-    "id": 9,
+    "id": 6,
     "lesson": 9,
     "title": "数据传输有新意",
     "q": "下载必须完整的文档，哪种协议提供可靠、有序传输？",
@@ -117,7 +78,7 @@ export const questions = [
     "explanation": "TCP有确认、重传等机制；UDP本身不保证可靠、有序交付。"
   },
   {
-    "id": 10,
+    "id": 7,
     "lesson": 10,
     "title": "综合所学建网络",
     "q": "没有默认网关、没有其他路由，同一子网连接正常。能访问什么？",
@@ -130,7 +91,7 @@ export const questions = [
     "explanation": "同一子网可直接通信；无外部路由则不能访问其他网络。"
   },
   {
-    "id": 11,
+    "id": 8,
     "lesson": 11,
     "title": "互联网服务应用广",
     "q": "哪一组是正确的服务与协议对应关系？",
@@ -143,7 +104,7 @@ export const questions = [
     "explanation": "FTP传送文件，SMTP发送邮件，POP3收取邮件。"
   },
   {
-    "id": 12,
+    "id": 9,
     "lesson": 12,
     "title": "万维网服务大揭秘",
     "q": "浏览器显示404，最合理的解释是什么？",
@@ -156,7 +117,7 @@ export const questions = [
     "explanation": "收到404说明该次HTTP通信已获得响应，资源未找到。"
   },
   {
-    "id": 13,
+    "id": 10,
     "lesson": 13,
     "title": "万维网安全新协议",
     "q": "HTTPS相较普通HTTP的重要特点是什么？",
@@ -169,7 +130,7 @@ export const questions = [
     "explanation": "HTTPS保护通信，不保证网站本身一定可信。"
   },
   {
-    "id": 14,
+    "id": 11,
     "lesson": 14,
     "title": "互联网搜索新发展",
     "q": "搜索引擎为何能迅速返回大量结果？",
@@ -182,7 +143,7 @@ export const questions = [
     "explanation": "索引体现以空间换时间。"
   },
   {
-    "id": 15,
+    "id": 12,
     "lesson": 15,
     "title": "互联网实验齐发现",
     "q": "哪个命令用于跟踪访问目标经过的路径？",
@@ -195,7 +156,7 @@ export const questions = [
     "explanation": "tracert跟踪路径；ping测试连通；ipconfig查看配置；netstat查看连接。"
   },
   {
-    "id": 16,
+    "id": 13,
     "lesson": 15,
     "title": "互联网实验齐发现",
     "q": "目标IP能ping通，域名提示找不到主机，优先检查什么？",
@@ -208,7 +169,7 @@ export const questions = [
     "explanation": "已有IP连通证据，优先检查域名解析。"
   },
   {
-    "id": 17,
+    "id": 14,
     "lesson": 15,
     "title": "互联网实验齐发现",
     "q": "HTTP头部169字节、数据体1291字节；不拆分，TCP头部20字节。TCP数据体多大？",
@@ -221,7 +182,7 @@ export const questions = [
     "explanation": "整个HTTP报文为169＋1291＝1460字节，成为TCP数据体。"
   },
   {
-    "id": 18,
+    "id": 15,
     "lesson": 15,
     "title": "互联网实验齐发现",
     "q": "TCP数据体1460字节，TCP及IP头部各20字节，IP包总大小是多少？",
