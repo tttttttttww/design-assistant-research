@@ -37,3 +37,33 @@ body{background:radial-gradient(ellipse at 10% 5%,#e3f3ef,transparent 55%),radia
 .rv-stage{margin:14px 0;background:linear-gradient(150deg,#f8fdfb,#eff5fb);border:1px solid #e1ebee;border-radius:20px;padding:5px;overflow:hidden}.rv-svg{display:block;width:100%;height:auto;overflow:visible;font-family:"Microsoft YaHei",system-ui,sans-serif}.rv-svg text{text-anchor:middle}.rv-label{font-size:18px;font-weight:750;fill:#264b5c}.rv-small{font-size:14px;fill:#446a79;font-weight:600}.rv-text{font-size:17px;fill:#2c5060}.rv-caption{font-size:18px;fill:#276c65;font-weight:700}.rv-packet-text{font-size:12px;fill:white;font-weight:700}.rv-total{font-size:40px;fill:#226f68;font-weight:800;font-variant-numeric:tabular-nums}.rv-error{font-size:22px;fill:#ad564b;font-weight:800}.rv-wire{fill:none;stroke:#c6d9df;stroke-width:5;stroke-linejoin:round;stroke-linecap:round}.rv-wire.active{stroke:#59af9c;stroke-dasharray:10 7;animation:dashFlow 1.6s linear infinite}.rv-wire.broken{stroke:#cf9b90;stroke-dasharray:5 9}.rv-travel{animation:rvMove 1.4s ease-in-out var(--delay,0ms) both}.rv-pop{animation:rvPop .4s ease-out var(--delay,0ms) both}.rv-header-in{animation:rvHeader .6s cubic-bezier(.2,.75,.3,1) both}.rv-foot{font-size:12px;color:#63808b;margin:5px 0 14px}.demo-toolbar{align-items:flex-start;flex-wrap:wrap}.demo-controls{display:flex;gap:6px;flex-wrap:wrap}.demo-controls button{font-size:13px;padding:8px 11px}.quick-layout{grid-template-columns:minmax(0,1.4fr) minmax(320px,1fr)}.visual-stage{padding:16px}.quick-question .lecture-note{padding:9px 11px}.quick-question .lecture-note p{font-size:clamp(15px,1.4vw,19px)}@keyframes rvMove{from{transform:translate(0,0);opacity:0}15%{opacity:1}to{transform:translate(var(--tx),var(--ty));opacity:1}}@keyframes rvPop{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}@keyframes rvHeader{from{opacity:0;transform:translate(-28px,-12px)}to{opacity:1;transform:translate(0,0)}}@media(max-width:900px){.quick-layout{grid-template-columns:1fr}}@media(prefers-reduced-motion:reduce){.rv-travel{animation:none;transform:translate(var(--tx),var(--ty))}.rv-pop,.rv-header-in,.rv-wire.active{animation:none}}
 
 .lecture-analogy{padding:10px 0 3px}.lecture-analogy h3{font-size:15px;margin:0 0 8px;color:#39766f}.analogy-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.analogy-grid>div{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:7px 9px;background:#f0f7f5;border:1px solid #dcebe7;border-radius:8px;font-size:13px;color:#486b77}.analogy-grid b{font-size:11px;color:#63847e;font-weight:500}.analogy-grid strong{font-weight:700;color:#286d64}@media(max-width:650px){.analogy-grid{grid-template-columns:1fr}}
+
+/* Compact presentation with separate, non-overlapping header and footer. */
+.quick-lecture[open]{display:flex;flex-direction:column;overflow:hidden;width:min(1440px,97vw);height:94dvh;max-height:94dvh;border-radius:16px;background:#f6f9fa}
+.quick-lecture:fullscreen{width:100%;height:100dvh;max-height:none;border-radius:0}
+.quick-lecture .lecture-top,.quick-lecture .lecture-bottom{position:static;flex-shrink:0;background:#fff;padding:10px 22px;gap:8px;box-shadow:none;z-index:auto}
+.quick-lecture .lecture-progress{flex-shrink:0;height:3px}
+.quick-lecture .quick-main{flex:1;min-height:0;overflow:auto;width:100%;max-width:none;box-sizing:border-box;padding:18px 24px;animation:none}
+.quick-lecture .lecture-title h1{font-size:30px;line-height:1.25;margin:4px 0 8px;font-weight:650}
+.quick-lecture .lecture-title h2{font-size:17px;line-height:1.5;margin:0 0 14px;font-weight:400}
+.quick-lecture .lecture-title p{font-size:12px;margin:0 0 4px}
+.quick-lecture .quick-layout{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px;align-items:start}
+.quick-lecture .visual-stage,.quick-lecture .quick-question{padding:14px;border-radius:13px;box-shadow:none}
+.quick-lecture .visual-stage{position:static}
+.quick-lecture .lecture-note{background:transparent;border-left:0;border-radius:0;border-bottom:1px solid #e5ecee;padding:6px 0}
+.quick-lecture .lecture-note strong{font-size:16px;font-weight:650}
+.quick-lecture .lecture-note p{font-size:17px;line-height:1.5;margin:3px 0}
+.quick-lecture .lecture-notes{gap:3px}
+.quick-lecture .quick-question h3{font-size:20px;line-height:1.45;font-weight:650;margin:6px 0 10px}
+.quick-lecture .lecture-notes>h3{font-size:17px}
+.quick-lecture .quick-question .lecture-answer{font-size:17px;padding:9px 12px;line-height:1.5}
+.quick-lecture .quick-key{gap:5px;margin:5px 0 8px}
+.quick-lecture .quick-key span{font-size:13px;padding:4px 7px}
+.quick-lecture .quick-divider{margin:10px 0}
+.quick-lecture button{font-size:13px;padding:8px 12px;border-radius:8px;box-shadow:none;transform:none}
+.quick-lecture .lecture-bottom button{min-width:92px}
+.quick-lecture .lecture-analogy{padding:5px 0}
+.quick-lecture .analogy-grid>div{font-size:12px;padding:5px 7px}
+.quick-lecture .rv-stage{margin:8px 0}
+.quick-lecture #lectureError:empty{display:none}
+@media(max-width:850px){.quick-lecture .quick-layout{grid-template-columns:1fr}.quick-lecture .quick-main{padding:12px}.quick-lecture .lecture-top,.quick-lecture .lecture-bottom{padding:8px 12px}.quick-lecture .lecture-top{flex-wrap:wrap}.quick-lecture .lecture-title h1{font-size:25px}}
