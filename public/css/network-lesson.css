@@ -91,3 +91,5 @@ body{background:radial-gradient(ellipse at 10% 5%,#e3f3ef,transparent 55%),radia
 
 /* Projection: a single complete, readable explanation rather than hidden reference notes. */
 .quick-lecture .lecture-notes{gap:5px}.quick-lecture .lecture-notes>.lecture-note{padding:8px 0}.quick-lecture .lecture-notes>.lecture-note strong{font-size:17px;line-height:1.4}.quick-lecture .lecture-notes>.lecture-note p{font-size:17px;line-height:1.55;margin:3px 0 0}.quick-lecture .quick-question{min-width:0}.quick-lecture .lecture-notes h3{margin:0 0 7px}.quick-lecture .lecture-example p{overflow-wrap:anywhere}
+
+.network-build{font-size:11px;font-weight:500;color:#68828c;margin-left:6px}
