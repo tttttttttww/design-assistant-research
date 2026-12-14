@@ -15,18 +15,37 @@ async function readReference(){const p=await read(REFERENCE_POINTER);if(!p)retur
 const bankPath=id=>root(id)+'/'+BANK_FILE;
 const ids=Array.from({length:30},(_,i)=>'S'+String(i+1).padStart(2,'0'));
 const root=id=>'participants/'+id+'/sessions/W10/design-review-v1';
+// Teacher-authorized, single replacement attempt for the two reported invalid surveys.
+// Original answer objects are never deleted, rewritten, or used to prefill the replacement.
+const retakeIds=new Set(['S04','S05']);
+const retakePath=id=>root(id)+'/common-survey-retake-v1.json';
+const retakeId=id=>'recall-retake-1-'+id;
+async function readRetake(id){
+ if(!retakeIds.has(id))return null;
+ const marker=await read(retakePath(id));
+ if(marker&&(marker.participant_id!==id||marker.attempt_id!==retakeId(id)))throw Error('Invalid recall retake marker');
+ return marker;
+}
+const activeSurveyRows=(rows,marker)=>marker?rows.filter(x=>x.attempt_id===marker.attempt_id):rows.filter(x=>!x.attempt_id);
+async function surveyRecords(id){const [rows,marker]=await Promise.all([records(id),readRetake(id)]);return activeSurveyRows(rows,marker);}
+async function retakeStatus(id){
+ const [marker,b,rows]=await Promise.all([readRetake(id),readExistingBank(id),readRows(root(id)+'/answers/')]);
+ const a=currentAnswers(activeSurveyRows(rows,marker)),total=b?.items?.length??0,answered=b?.items?.filter(x=>a[x.record_id]).length??0;
+ return {participant_id:id,retake:marker,total,answered,overall_complete:!!a[OVERALL_ID],complete:!!b&&answered===total&&!!a[OVERALL_ID],archived_count:marker?rows.filter(x=>x.attempt_id!==marker.attempt_id).length:0};
+}
 const read=async key=>{const v=await storage.getObject(key);return v==null?null:JSON.parse(v);};
 const write=async(key,v)=>{await storage.putObject(key,JSON.stringify(v));return v;};
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const handle=fn=>async(req,res)=>{res.setHeader('Cache-Control','no-store');try{res.json(await fn(req));}catch(e){res.status(e.status||500).json({error:e.status?e.message:'读取或保存失败，请重试；旧记录不会被覆盖。'});}};
-async function student(req,writing=false){
+async function student(req,writing=false,retakeAccess=false){
  const id=normalizeParticipantId(req.body?.participantId??req.query?.participantId);
  if(!ids.includes(id)&&id!=='S99'&&id!=='S00')throw fail('编号无效',403);
  if(!isAllowedParticipant(id))throw fail('编号无效',403);
  const s=await research.getSettings();
- if(!s.session_open||!['W10','W11','W12'].includes(s.active_session_id))throw fail('设计回顾暂未开放，请听老师安排。',409);
+ const special=retakeAccess&&!!(await readRetake(id));
+ if(!special&&(!s.session_open||!['W10','W11','W12'].includes(s.active_session_id)))throw fail('设计回顾暂未开放，请听老师安排。',409);
  if(ids.includes(id)&&(!s.cohort_revision||String(req.headers['x-cohort-revision']||'')!==s.cohort_revision))throw fail('学生名单已更新，请重新登录。',409);
- if(writing&&s.locked_session_ids?.includes(s.active_session_id))throw fail('本节已锁定，不能修改。',409);
+ if(writing&&!special&&s.locked_session_ids?.includes(s.active_session_id))throw fail('本节已锁定，不能修改。',409);
  return id;
 }
 const textOf=m=>String(m?.content||'').trim();
@@ -136,7 +155,7 @@ const rewrites=async id=>latest((await readRows(root(id)+'/rewrites/')).sort((a,
 const currentAnswers=rows=>latest(rows.filter(x=>String(x.schema_version)===REVIEW_SCHEMA&&validV2(x.answers,x.record_id===OVERALL_ID)));
 function completeReview(b,answers){return b.items.every(x=>Boolean(answers[x.record_id]))&&Boolean(answers[OVERALL_ID])}
 export async function reviewProgress(id){
- const b=await bank(id),answers=currentAnswers(await records(id)),settings=await research.getSettings(),allow=settings.active_session_id==='W10'&&await rewriteAllowed(id),revisions=allow?await rewrites(id):{};
+ const b=await bank(id),answers=currentAnswers(await surveyRecords(id)),settings=await research.getSettings(),allow=!(await readRetake(id))&&settings.active_session_id==='W10'&&await rewriteAllowed(id),revisions=allow?await rewrites(id):{};
  const survey_complete=completeReview(b,answers),rewrite_complete=!allow||!b.items.length||b.items.some(x=>Boolean(revisions[x.record_id]));
  return {survey_complete,rewrite_complete,complete:survey_complete&&rewrite_complete,total:b.items.length,answered:b.items.filter(x=>answers[x.record_id]).length,overall_complete:!!answers[OVERALL_ID],rewrite_allowed:allow,coverage:b.coverage};
 }
@@ -150,10 +169,10 @@ export function installDesignReview(router){
   const {byStudent,...summary}=reference;return summary;
  }));
  router.get('/design-review-admin/reference-workbook',requireAdmin,handle(async()=>{const reference=await readReference();if(!reference)return {configured:false};const {byStudent,...summary}=reference;return {configured:true,...summary};}));
- router.get('/design-review',handle(async req=>{const id=await student(req);const b=await bank(id);const settings=await research.getSettings();const allow=settings.active_session_id==='W10'&&await rewriteAllowed(id);const {pending_extra_items,unresolved_answer_ids,...studentBank}=b;const a=currentAnswers(await records(id)),visible=new Set([...b.items.map(x=>x.record_id),OVERALL_ID]);return {...studentBank,review_schema:REVIEW_SCHEMA,answers:Object.fromEntries(Object.entries(a).filter(([k])=>visible.has(k))),rewrite_allowed:allow,rewrites:allow?await rewrites(id):{}};}));
- router.get('/design-review/status',handle(async req=>{const id=await student(req),p=await reviewProgress(id),s=await research.getSettings();return s.active_session_id==='W10'?p:{...p,complete:p.survey_complete,rewrite_allowed:false};}));
+ router.get('/design-review',handle(async req=>{const id=await student(req,false,true);const b=await bank(id);const settings=await research.getSettings();const marker=await readRetake(id);const allow=!marker&&settings.active_session_id==='W10'&&await rewriteAllowed(id);const {pending_extra_items,unresolved_answer_ids,...studentBank}=b;const a=currentAnswers(activeSurveyRows(await records(id),marker)),visible=new Set([...b.items.map(x=>x.record_id),OVERALL_ID]);return {...studentBank,review_schema:REVIEW_SCHEMA,attempt_id:marker?.attempt_id||'',answers:Object.fromEntries(Object.entries(a).filter(([k])=>visible.has(k))),rewrite_allowed:allow,rewrites:allow?await rewrites(id):{}};}));
+ router.get('/design-review/status',handle(async req=>{const id=await student(req,false,true),p=await reviewProgress(id),s=await research.getSettings();return s.active_session_id==='W10'?p:{...p,complete:p.survey_complete,rewrite_allowed:false};}));
  router.post('/design-review/rewrite',handle(async req=>{
- const id=await student(req,true);if((await research.getSettings()).active_session_id!=='W10'||!await rewriteAllowed(id))throw fail('本活动未开放',403);
+ const id=await student(req,true);if(await readRetake(id)||(await research.getSettings()).active_session_id!=='W10'||!await rewriteAllowed(id))throw fail('本活动未开放',403);
  const b=await bank(id);if(!completeReview(b,currentAnswers(await records(id))))throw fail('请先完成共同回顾',409);
  const item=b.items.find(x=>x.record_id===req.body?.record_id),decision=String(req.body?.decision||''),revision=String(req.body?.revision||'').trim(),reason=String(req.body?.reason||'').trim(),op=String(req.body?.operation_id||'');
  if(!item||!['keep','revise'].includes(decision)||decision==='revise'&&(!revision||revision===item.prompt||revision.length>2000)||!reason||reason.length>500||!/^[a-f0-9-]{36}$/i.test(op))throw fail('请完成提问回顾及理由；重新表达时需要实际修改提问。');
@@ -161,31 +180,50 @@ export function installDesignReview(router){
  return write(key,{participant_id:id,session_id:'W10',record_id:item.record_id,source_session_id:item.source_session_id,original_prompt:item.prompt,decision,revision:decision==='revise'?revision:'',reason,operation_id:op,saved_at:new Date().toISOString(),source:'student_prompt_revision',is_test:!ids.includes(id)});
  }));
  router.post('/design-review',handle(async req=>{
-  const id=await student(req,true),b=await bank(id),record_id=String(req.body?.record_id||''),answers=req.body?.answers;
+  const id=await student(req,true,true),marker=await readRetake(id),attempt=marker?.attempt_id||'';
+  if(String(req.body?.attempt_id||'')!==attempt)throw fail('答卷批次已更新，请刷新页面后重新作答。',409);
+  const b=await bank(id),record_id=String(req.body?.record_id||''),answers=req.body?.answers;
   const item=b.items.find(x=>x.record_id===record_id),overall=record_id===OVERALL_ID;
   if(!item&&!overall)throw fail('记录不属于当前学生，请刷新。');
   if(String(req.body?.schema_version)!==REVIEW_SCHEMA)throw fail('活动已更新，请重新打开回顾页面。',409);
   if(!validV2(answers,overall))throw fail('请完成当前记录的选项。');
-  const currentAnswersCache=overall?currentAnswers(await records(id)):{};
+  const currentAnswersCache=overall?currentAnswers(activeSurveyRows(await records(id),marker)):{};
   if(overall&&!b.items.every(x=>!!currentAnswersCache[x.record_id]))throw fail('请先完成历史对话回顾。',409);
   const op=String(req.body?.operation_id||'');
   if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(op))throw fail('保存编号无效');
   const key=root(id)+'/answers/'+op+'.json',old=await read(key);
-  if(old){if(String(old.schema_version)!==REVIEW_SCHEMA||old.record_id!==record_id||JSON.stringify(old.answers)!==JSON.stringify(answers))throw fail('保存编号冲突，请刷新。',409);return old;}
-  return write(key,{participant_id:id,session_id:'W10',administered_session_id:(await research.getSettings()).active_session_id,record_id,source_session_id:item?.source_session_id||null,user_message_id:item?.user_message_id||null,assistant_message_id:item?.assistant_message_id||null,answers,operation_id:op,saved_at:new Date().toISOString(),schema_version:REVIEW_SCHEMA,skipped_fields:item&&answers.actions===undefined?['actions']:[],is_test:!ids.includes(id)});
+  if(old){if(String(old.attempt_id||'')!==attempt||String(old.schema_version)!==REVIEW_SCHEMA||old.record_id!==record_id||JSON.stringify(old.answers)!==JSON.stringify(answers))throw fail('保存编号冲突，请刷新。',409);return old;}
+  return write(key,{participant_id:id,session_id:'W10',attempt_id:attempt,administered_session_id:(await research.getSettings()).active_session_id,record_id,source_session_id:item?.source_session_id||null,user_message_id:item?.user_message_id||null,assistant_message_id:item?.assistant_message_id||null,answers,operation_id:op,saved_at:new Date().toISOString(),schema_version:REVIEW_SCHEMA,skipped_fields:item&&answers.actions===undefined?['actions']:[],is_test:!ids.includes(id)});
  }));
  // Explicit teacher refresh appends newly recovered questions; never deletes existing banks or answer objects.
  router.post('/design-review-admin/refresh/:id',requireAdmin,handle(async req=>{
   const id=normalizeParticipantId(req.params.id);if(!ids.includes(id))throw fail('请指定正式学生编号（S01—S30）');
-  const b=await bank(id,{refresh:true}),a=currentAnswers(await records(id));return {participant_id:id,total:b.items.length,answered:b.items.filter(x=>a[x.record_id]).length,overall_complete:!!a[OVERALL_ID],reference_expected:b.reference_expected,reference_revision:b.reference_revision,pending_extra_count:b.pending_extra_items?.length||0,unresolved_answer_count:b.unresolved_answer_ids?.length||0,coverage:b.coverage};
+  const b=await bank(id,{refresh:true}),a=currentAnswers(await surveyRecords(id));return {participant_id:id,total:b.items.length,answered:b.items.filter(x=>a[x.record_id]).length,overall_complete:!!a[OVERALL_ID],reference_expected:b.reference_expected,reference_revision:b.reference_revision,pending_extra_count:b.pending_extra_items?.length||0,unresolved_answer_count:b.unresolved_answer_ids?.length||0,coverage:b.coverage};
+ }));
+ // Only S04/S05 may be reopened, by an authenticated teacher. Repeat clicks are idempotent.
+ router.get('/design-review-admin/retake/:id',requireAdmin,handle(async req=>{
+  const id=normalizeParticipantId(req.params.id);if(!retakeIds.has(id))throw fail('仅允许 S04、S05 重测',403);
+  return retakeStatus(id);
+ }));
+ router.post('/design-review-admin/retake/:id',requireAdmin,handle(async req=>{
+  const id=normalizeParticipantId(req.params.id);
+  if(!retakeIds.has(id))throw fail('仅允许 S04、S05 重测',403);
+  if(req.body?.confirm!=='REOPEN COMMON RECALL')throw fail('请确认原答卷保留归档并重新作答');
+  if(await readRetake(id))return retakeStatus(id);
+  const [b,ref,rows]=await Promise.all([readExistingBank(id),readReference(),readRows(root(id)+'/answers/')]);
+  if(!b?.items?.length||b.bank_revision!=='20261212-v6'||(ref&&(b.reference_revision!==ref.revision||b.items.length!==ref.counts[id].eligible)))throw fail('原始题库尚未核对，请先核实题库',409);
+  if(!rows.length)throw fail('未找到原始答卷，请核实存储环境',409);
+  await write(retakePath(id),{participant_id:id,attempt_id:retakeId(id),opened_at:new Date().toISOString(),reason:'教师确认原答卷无效，整份重测',original_answer_count:rows.length,bank_revision:b.bank_revision,reference_revision:b.reference_revision||''});
+  if(!(await readRetake(id)))throw Error('Retake marker not confirmed');
+  return retakeStatus(id);
  }));
  // Independent read-only export of the common two-question survey, never the supported-only rewrites.
  router.get('/design-review-admin/common-survey/:id',requireAdmin,handle(async req=>{
   const id=normalizeParticipantId(req.params.id);
   if(!ids.includes(id))throw fail('请指定正式学生编号（S01—S30）');
-  const [b,answerRows,raw,chat,orientation,person,reference]=await Promise.all([readExistingBank(id),readRows(root(id)+'/answers/'),read('participants/'+id+'/sessions/W10/record.json'),read('participants/'+id+'/sessions/W10/chat/session.json'),read('participants/'+id+'/sessions/W10/orientation.json'),research.getParticipantReadOnly(id),readReference()]);
+  const [b,answerRows,raw,chat,orientation,person,reference,marker]=await Promise.all([readExistingBank(id),readRows(root(id)+'/answers/'),read('participants/'+id+'/sessions/W10/record.json'),read('participants/'+id+'/sessions/W10/chat/session.json'),read('participants/'+id+'/sessions/W10/orientation.json'),research.getParticipantReadOnly(id),readReference(),readRetake(id)]);
   const variant=['free','supported'].includes(raw?.ai_variant)?raw.ai_variant:chat?.started_at&&['free','supported'].includes(chat.ai_variant)?chat.ai_variant:'';
-  return {participant_id:id,reference_revision:reference?.revision||'',reference_expected:reference?.counts?.[id]?.eligible??null,condition_at_time:raw?.condition_at_time||'',condition_source:raw?.condition_at_time?'W10任务记录':'W10历史组别缺少原始依据（不得以当前名单替代）',ai_variant:variant,variant_source:variant?(variant===raw?.ai_variant?'W10任务记录':'W10聊天会话'):'W10无可确认的实际AI使用模式',current_condition:['A','B'].includes(person?.condition)?person.condition:'',orientation_mode:orientation?.mode||'',bank:b,records:answerRows.filter(x=>!x.is_test&&String(x.schema_version)===REVIEW_SCHEMA&&validV2(x.answers,x.record_id===OVERALL_ID)),raw_answer_count:answerRows.length};
+  return {participant_id:id,reference_revision:reference?.revision||'',reference_expected:reference?.counts?.[id]?.eligible??null,condition_at_time:raw?.condition_at_time||'',condition_source:raw?.condition_at_time?'W10任务记录':'W10历史组别缺少原始依据（不得以当前名单替代）',ai_variant:variant,variant_source:variant?(variant===raw?.ai_variant?'W10任务记录':'W10聊天会话'):'W10无可确认的实际AI使用模式',current_condition:['A','B'].includes(person?.condition)?person.condition:'',orientation_mode:orientation?.mode||'',bank:b,retake:marker,records:activeSurveyRows(answerRows,marker).filter(x=>!x.is_test&&String(x.schema_version)===REVIEW_SCHEMA&&validV2(x.answers,x.record_id===OVERALL_ID)),archived_records:marker?answerRows.filter(x=>x.attempt_id!==marker.attempt_id&&!x.is_test):[],raw_answer_count:answerRows.length};
  }));
  router.get('/design-review-admin/export',requireAdmin,handle(async req=>{
   const id=normalizeParticipantId(req.query?.participant_id);
