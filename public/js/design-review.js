@@ -1,6 +1,7 @@
 import {usageQuestion,actionQuestion,overallQuestion,OVERALL_ID,REVIEW_SCHEMA,skipActions,validV2} from './design-review-model.js?v=20261205-v2';
 const id=App.requireParticipant(),esc=App.escapeHtml,$=x=>document.getElementById(x);
-const localKey='design-review:W10:v2:'+id+':'+App.cohortRevision();
+const baseLocalKey='design-review:W10:v2:'+id+':'+App.cohortRevision();
+let attemptId='',localKey=baseLocalKey;
 let bank=[],saved={},rewriteAllowed=false,rewrites={},index=0,draft={},busy=false,toastTimer;
 const praise=['又完成一条回顾！','进度不错，按自己的节奏继续。','新的回顾已保存。','离完成又近了一步！'];
 const notice=s=>{$('notice').textContent=s||''};
@@ -24,8 +25,8 @@ function render(){
   const opKey=localKey+':op:'+record_id;let op;try{const prev=JSON.parse(localStorage.getItem(opKey)||'null');if(prev&&JSON.stringify(prev.answers)===JSON.stringify(answers))op=prev.op;}catch{}
   op=op||crypto.randomUUID();try{localStorage.setItem(opKey,JSON.stringify({op,answers}));}catch{}
   let succeeded=false;
-  try{const row=await App.api('/design-review',{method:'POST',body:JSON.stringify({participantId:id,record_id,answers,operation_id:op,schema_version:REVIEW_SCHEMA})});
-   if(row.operation_id!==op||String(row.schema_version)!==REVIEW_SCHEMA)throw Error('保存尚未确认，请重试。');
+  try{const row=await App.api('/design-review',{method:'POST',body:JSON.stringify({participantId:id,record_id,answers,operation_id:op,schema_version:REVIEW_SCHEMA,attempt_id:attemptId})});
+   if(row.operation_id!==op||String(row.schema_version)!==REVIEW_SCHEMA||String(row.attempt_id||'')!==attemptId)throw Error('保存尚未确认，请重试。');
    saved[record_id]=row;try{localStorage.removeItem(opKey);localStorage.removeItem(localKey);}catch{}
    index=bank.findIndex(x=>!saved[x.record_id]);if(index<0)index=bank.length;draft={};succeeded=true;showToast(overall?'总体回顾已完成！':praise[Math.floor(Math.random()*praise.length)]);
   }catch(e){notice(e.message||'保存失败，请重试。当前选项已保留。');persist();}
@@ -43,5 +44,5 @@ function renderRewrite(host){
 }
 
 
-async function load(){try{const r=await App.api('/design-review?participantId='+encodeURIComponent(id));if(String(r.review_schema)!==REVIEW_SCHEMA)throw Error('活动正在更新，请重新打开页面。');bank=r.items||[];saved=r.answers||{};rewriteAllowed=!!r.rewrite_allowed;rewrites=r.rewrites||{};index=bank.findIndex(x=>!saved[x.record_id]);if(index<0)index=bank.length;draft={};restore();render();}catch(e){$('review').innerHTML='<section class="dr-card dr-error"><h2>暂时无法读取</h2><p>'+esc(e.message)+'</p><button class="dr-btn primary" id="retry">重新读取</button></section>';$('retry').onclick=load;}}
+async function load(){try{const r=await App.api('/design-review?participantId='+encodeURIComponent(id));if(String(r.review_schema)!==REVIEW_SCHEMA)throw Error('活动正在更新，请重新打开页面。');attemptId=String(r.attempt_id||'');localKey=baseLocalKey+(attemptId?':'+attemptId:'');if(attemptId){const heading=document.querySelector('.dr-hero h1'),intro=document.querySelector('.dr-hero p');if(heading)heading.textContent='AI求助后行为回忆 · 重新作答';if(intro)intro.textContent='老师已为你开启重测。请逐条回顾真实经历，原答案不会带入本次作答。没有使用、没有阅读或记不清楚时请如实选择。本调查没有标准答案。';}bank=r.items||[];saved=r.answers||{};rewriteAllowed=!!r.rewrite_allowed;rewrites=r.rewrites||{};index=bank.findIndex(x=>!saved[x.record_id]);if(index<0)index=bank.length;draft={};restore();render();}catch(e){$('review').innerHTML='<section class="dr-card dr-error"><h2>暂时无法读取</h2><p>'+esc(e.message)+'</p><button class="dr-btn primary" id="retry">重新读取</button></section>';$('retry').onclick=load;}}
 load();
