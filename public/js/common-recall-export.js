@@ -26,7 +26,7 @@ const selectedDay=()=>allDates?.checked?'ALL':dayInput.value;
 const sameDay=(value,day)=>day==='ALL'||shanghaiDay(value)===day;
 const validDay=day=>day==='ALL'||/^\d{4}-\d{2}-\d{2}$/.test(day);
 if(allDates){const sync=()=>{dayInput.disabled=allDates.checked;};allDates.onchange=sync;sync();}
-const headers=['学生编号','W10历史组别','历史组别来源','当前名单组别（非历史回填）','W10实际AI模式','AI模式来源','W10教学活动模式（非AI使用证据）','施测课次','北京时间日期','记录类型','来源课次','记录ID','学生原始提问','AI原始回复','使用方式代码(从0开始)','使用方式','处理行为代码(从0开始)','处理行为','处理行为是否跳答','未求助原因代码(从0开始)','未求助原因','提交时间UTC','答卷操作ID','题库来源','原始回复AI模式（按日志）'];
+const headers=['学生编号','W10历史组别','历史组别来源','当前名单组别（非历史回填）','W10实际AI模式','AI模式来源','W10教学活动模式（非AI使用证据）','施测课次','北京时间日期','记录类型','来源课次','记录ID','学生原始提问','AI原始回复','使用方式代码(从0开始)','使用方式','处理行为代码(从0开始)','处理行为','处理行为是否跳答','未求助原因代码(从0开始)','未求助原因','提交时间UTC','答卷操作ID','题库来源','原始回复AI模式（按日志）','作答批次','重测开启时间UTC'];
 const labels=(q,indices)=>Array.isArray(indices)?indices.map(i=>q.options[i]).join('；'):'';
 const quote=v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};
 async function get(id){let last;for(let i=0;i<2;i++){try{const r=await fetch('/express/api/design-review-admin/common-survey/'+id,{credentials:'same-origin',cache:'no-store'});const d=await r.json().catch(()=>({}));if(!r.ok||d.participant_id!==id||!Array.isArray(d.records))throw Error(d.error||'请求失败 '+r.status);return d}catch(e){last=e}}throw last}
@@ -37,7 +37,7 @@ function toRows(d,day){
   const old=latest.get(r.record_id);if(!old||String(old.saved_at)<=String(r.saved_at))latest.set(r.record_id,r)}
  return [...latest.values()].map(r=>{
   const a=r.answers,item=items.get(r.record_id),overall=r.record_id===OVERALL_ID;
-  return [d.participant_id,d.condition_at_time,d.condition_source,d.current_condition,d.ai_variant,d.variant_source,d.orientation_mode,r.administered_session_id||'',shanghaiDay(r.saved_at),overall?'整体未求助原因':'逐条AI回复回忆',r.source_session_id||item?.source_session_id||'',r.record_id,item?.prompt||'',item?.reply||'',overall?'':a.usage,overall?'':usageQuestion.options[a.usage],overall?'':a.actions?.join(';')??'',overall?'':labels(actionQuestion,a.actions),overall?'':a.actions===undefined?'是':'否',overall?a.non_use.join(';'):'',overall?labels(overallQuestion,a.non_use):'',r.saved_at,r.operation_id,item?.source||'',item?.source_ai_variant||''];
+  return [d.participant_id,d.condition_at_time,d.condition_source,d.current_condition,d.ai_variant,d.variant_source,d.orientation_mode,r.administered_session_id||'',shanghaiDay(r.saved_at),overall?'整体未求助原因':'逐条AI回复回忆',r.source_session_id||item?.source_session_id||'',r.record_id,item?.prompt||'',item?.reply||'',overall?'':a.usage,overall?'':usageQuestion.options[a.usage],overall?'':a.actions?.join(';')??'',overall?'':labels(actionQuestion,a.actions),overall?'':a.actions===undefined?'是':'否',overall?a.non_use.join(';'):'',overall?labels(overallQuestion,a.non_use):'',r.saved_at,r.operation_id,item?.source||'',item?.source_ai_variant||'',r.attempt_id?'重测':'原始',d.retake?.opened_at||''];
  });
 }
 const auditButton=$('commonRecallAudit');
@@ -158,3 +158,47 @@ dailyButton.onclick=async()=>{
  }catch(e){dailyStatus.textContent='下载未完成：'+e.message+'。未生成可能不完整的ZIP，可通过原有分项下载入口重试。';}
  finally{dailyButton.disabled=false;dailyDate.disabled=false;}
 };
+
+// Teacher-only reopen controls: the two original invalid answer sets remain archived.
+const retakePanel=document.createElement('section');retakePanel.className='notice';retakePanel.style.margin='12px 0';
+retakePanel.innerHTML='<h3>AI求助后行为回忆 · S04 / S05 重测</h3><p class="small">仅这两名学生可重新完成原有题库及总体原因题。开启后旧答卷保留归档，不再进入正常统计导出；其他学生和历史AI对话不受影响。重复点击不会清空已完成的重测进度。</p><div class="row" style="flex-wrap:wrap;gap:8px"><button type="button" class="btn secondary" id="recallRetake04">开启 S04 重测</button><button type="button" class="btn secondary" id="recallRetake05">开启 S05 重测</button><button type="button" class="btn ghost" id="recallRetakeStatus">刷新重测进度</button></div><p id="recallRetake04State" class="small">S04：尚未核查</p><p id="recallRetake05State" class="small">S05：尚未核查</p><div class="row" style="flex-wrap:wrap;gap:8px"><button type="button" class="btn" id="recallRetakeDownload">下载重测后全班回忆 CSV（全部日期）</button><button type="button" class="btn ghost" id="recallRetakeArchive">下载两人原始答卷归档 CSV</button></div><p id="recallRetakeMessage" class="small" role="status" aria-live="polite">学生重新登录后进入AI求助后行为回忆；若未显示，登录学生账号后打开 <a href="/design-review.html" target="_blank" rel="noopener">回忆作答页面</a>。无需重新开放其他学习任务。</p>';
+$('commonRecallExport').prepend(retakePanel);
+const retakeMessage=$('recallRetakeMessage'),retakeState={};
+const retakeStudents=['S04','S05'];
+const retakeButton=id=>$('recallRetake'+id.slice(1));
+async function retakeRequest(id,method='GET'){
+ const response=await fetch('/express/api/design-review-admin/retake/'+id,{method,credentials:'same-origin',cache:'no-store',...(method==='POST'?{headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:'REOPEN COMMON RECALL'})}:{})});
+ const data=await response.json().catch(()=>({}));if(!response.ok||data.participant_id!==id)throw Error(data.error||'读取失败 HTTP '+response.status);
+ return data;
+}
+function showRetake(id,data){
+ retakeState[id]=data;
+ $('recallRetake'+id.slice(1)+'State').textContent=id+'：'+(data.retake?(data.complete?'重测完成':'重测已开启')+' · '+data.answered+'/'+data.total+' 条 · 总体原因'+(data.overall_complete?'已答':'未答')+' · 原记录归档 '+data.archived_count+' 条':'尚未开启重测（旧答卷尚在正常导出中）');
+ retakeButton(id).textContent=data.retake?'已开启 '+id+' 重测':'开启 '+id+' 重测';retakeButton(id).disabled=!!data.retake;
+}
+async function readRetakeStates(){
+ const errors=[];
+ for(const id of retakeStudents){try{showRetake(id,await retakeRequest(id));}catch(e){delete retakeState[id];$('recallRetake'+id.slice(1)+'State').textContent=id+'：读取失败：'+e.message;errors.push(id);}}
+ if(errors.length)throw Error('无法确认 '+errors.join('、')+' 的状态');
+}
+for(const id of retakeStudents)retakeButton(id).onclick=async()=>{
+ const b=retakeButton(id);if(b.disabled||!confirm('确认 '+id+' 原回忆答卷无效，开启整份重测？旧记录会保留，但不再进入有效答卷导出。'))return;
+ b.disabled=true;retakeMessage.textContent='正在开启 '+id+' 重测…';
+ try{showRetake(id,await retakeRequest(id,'POST'));retakeMessage.textContent=id+' 重测已开启，请让该学生重新登录并进入回忆页面，按真实经历作答。';}
+ catch(e){retakeMessage.textContent='未确认开启成功：'+e.message; b.disabled=false;}
+};
+$('recallRetakeStatus').onclick=async()=>{const b=$('recallRetakeStatus');b.disabled=true;try{await readRetakeStates();retakeMessage.textContent='两名学生的重测状态已更新。';}catch(e){retakeMessage.textContent=e.message;}finally{b.disabled=false;}};
+$('recallRetakeDownload').onclick=async()=>{
+ const b=$('recallRetakeDownload');if(button.disabled)return;b.disabled=true;
+ try{await readRetakeStates();if(retakeStudents.some(id=>!retakeState[id]?.retake||!retakeState[id].complete))throw Error('请先确认 S04 和 S05 均已重测完成（含总体原因）');
+ allDates.checked=true;dayInput.disabled=true;retakeMessage.textContent='两人重测均完成，正在导出全班全部日期有效答卷。旧答卷已排除，请核对下方导出状态。';await button.onclick();
+ }catch(e){retakeMessage.textContent='未下载：'+e.message;}finally{b.disabled=false;}
+};
+$('recallRetakeArchive').onclick=async()=>{
+ const b=$('recallRetakeArchive');b.disabled=true;
+ try{const rows=[];for(const id of retakeStudents){const d=await get(id);if(!d.retake)throw Error(id+' 尚未开启重测，未确认归档');for(const r of d.archived_records||[])rows.push([id,r.source_session_id||'',r.record_id,r.operation_id,r.saved_at,r.administered_session_id||'',r.schema_version||'',JSON.stringify(r.answers||{}),'原答卷：教师确认无效，不纳入统计',d.retake.opened_at]);}
+ const h=['学生编号','来源课次','记录ID','答卷操作ID','原提交时间UTC','施测课次','题目版本','原始作答JSON','有效性','重测开启时间UTC'];
+ const url=URL.createObjectURL(new Blob(['\uFEFF'+[h,...rows].map(row=>row.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='S04-S05原始回忆答卷-无效归档.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);retakeMessage.textContent='已生成两人原始归档 '+rows.length+' 条，不纳入有效答卷。';
+ }catch(e){retakeMessage.textContent='归档下载失败：'+e.message;}finally{b.disabled=false;}
+};
+readRetakeStates().catch(()=>{});
