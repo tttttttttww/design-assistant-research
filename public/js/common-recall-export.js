@@ -100,3 +100,61 @@ button.onclick=async()=>{
   status.textContent='已生成CSV：'+students.size+'名学生，'+rows.length+'条作答记录（含整体原因）。'+(failed.length?' 以下学生读取失败，导出为部分数据：'+failed.join('、'):' 已核查全部30个正式编号。');
  }finally{button.disabled=false;auditButton.disabled=false;dayInput.disabled=!!allDates?.checked;if(allDates)allDates.disabled=false;if(refreshButton)refreshButton.disabled=false}
 };
+
+// Read-only combined daily export: original chat messages and common survey answers.
+const daily=document.createElement('section');
+daily.className='card';daily.style.marginTop='22px';
+daily.innerHTML='<h2>今日研究数据一键下载</h2><p class="small">按北京时间日期导出正式学生 S01–S30：W10及迁移任务（W11、W12）当天AI对话、两组共同的AI求助后行为回忆当天提交的有效答卷。两个独立CSV及核查说明打包为一个ZIP，不修改题库或学生记录。</p><div class="row" style="flex-wrap:wrap;align-items:end"><label>数据日期<input type="date" id="dailyResearchDate"></label><button class="btn" type="button" id="dailyResearchDownload">下载今日AI对话 + 求助后行为回忆 ZIP</button></div><p class="small" role="status" aria-live="polite" id="dailyResearchStatus"></p>';
+$('wsExport').before(daily);
+const dailyDate=$('dailyResearchDate'),dailyButton=$('dailyResearchDownload'),dailyStatus=$('dailyResearchStatus');
+dailyDate.value=shanghaiDay(new Date());
+function parseDailyCsv(raw){
+ const s=raw.replace(/^\uFEFF/,''),rows=[];let row=[],cell='',quoted=false;
+ for(let i=0;i<s.length;i++){const c=s[i];if(quoted){if(c==='"'){if(s[i+1]==='"'){cell+='"';i++;}else quoted=false;}else cell+=c;}
+ else if(c==='"'&&!cell)quoted=true;else if(c===','){row.push(cell);cell='';}else if(c==='\n'||c==='\r'){if(c==='\r'&&s[i+1]==='\n')i++;row.push(cell);rows.push(row);row=[];cell='';}else cell+=c;}
+ if(quoted)throw Error('CSV引号未闭合');if(row.length||cell){row.push(cell);rows.push(row);}if(!rows.length)throw Error('CSV缺少表头');return rows;
+}
+const dailyCsv=(h,rows)=>'\uFEFF'+[h,...rows].map(row=>row.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\r\n');
+// ZIP STORE format, UTF-8 filenames, CRC32; no external CDN or library.
+function dailyZip(files){
+ const enc=new TextEncoder(),parts=[],directory=[];let offset=0,centralSize=0;
+ const table=Array.from({length:256},(_,i)=>{let n=i;for(let j=0;j<8;j++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0;});
+ const crc=b=>{let n=0xffffffff;for(const x of b)n=table[(n^x)&255]^(n>>>8);return (n^0xffffffff)>>>0;};
+ for(const [name,content] of files){
+  const nb=enc.encode(name),data=enc.encode(content),sum=crc(data),local=new Uint8Array(30+nb.length),l=new DataView(local.buffer);
+  l.setUint32(0,0x04034b50,true);l.setUint16(4,20,true);l.setUint16(6,0x800,true);l.setUint16(12,0x21,true);l.setUint32(14,sum,true);l.setUint32(18,data.length,true);l.setUint32(22,data.length,true);l.setUint16(26,nb.length,true);local.set(nb,30);
+  const central=new Uint8Array(46+nb.length),c=new DataView(central.buffer);c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x800,true);c.setUint16(14,0x21,true);c.setUint32(16,sum,true);c.setUint32(20,data.length,true);c.setUint32(24,data.length,true);c.setUint16(28,nb.length,true);c.setUint32(42,offset,true);central.set(nb,46);
+  parts.push(local,data);directory.push(central);offset+=local.length+data.length;centralSize+=central.length;
+ }
+ const end=new Uint8Array(22),e=new DataView(end.buffer);e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,centralSize,true);e.setUint32(16,offset,true);
+ return new Blob([...parts,...directory,end],{type:'application/zip'});
+}
+dailyButton.onclick=async()=>{
+ const day=dailyDate.value;if(!/^\d{4}-\d{2}-\d{2}$/.test(day)){dailyStatus.textContent='请选择日期。';return;}
+ dailyButton.disabled=true;dailyDate.disabled=true;
+ try{
+  let header=null,namespace=null,unknown=0;const chats=[],recalls=[],coverage={};
+  const sessions=['W10','W11','W12'];
+  for(const sid of sessions){coverage[sid]=0;for(let start=0;start<30;start+=5){
+   dailyStatus.textContent='正在读取 '+sid+' AI对话，第 '+(start/5+1)+'/6 批…';
+   const q=new URLSearchParams({session_id:sid,batch_start:String(start),allow_empty:'1'});
+   const resp=await fetch('/express/api/workshop-admin/chat.csv?'+q,{credentials:'same-origin',cache:'no-store'});
+   if(!resp.ok)throw Error(sid+' 第'+(start/5+1)+'批读取失败 HTTP '+resp.status);
+   const n=resp.headers.get('X-Record-Count'),ns=resp.headers.get('X-Storage-Namespace');
+   if(n===null||!/^\d+$/.test(n)||!ns||!(resp.headers.get('Content-Type')||'').includes('text/csv'))throw Error('导出接口返回格式异常');
+   if(namespace!==null&&namespace!==ns)throw Error('存储命名空间不一致');namespace=ns;
+   const [h,...rows]=parseDailyCsv(await resp.text());
+   if(rows.length!==Number(n)||rows.some(row=>row.length!==h.length))throw Error('CSV记录数量或字段不一致');
+   if(header&&JSON.stringify(header)!==JSON.stringify(h))throw Error('CSV表头不一致');header=h;
+   const dateIndex=h.indexOf('created_at'),idIndex=h.indexOf('participant_id');
+   if(dateIndex<0||idIndex<0)throw Error('聊天CSV缺少原始时间或学生编号');
+   for(const row of rows){if(!/^S(0[1-9]|[12][0-9]|30)$/.test(row[idIndex]))throw Error('读取到非正式学生编号');const d=shanghaiDay(row[dateIndex]);if(!d){unknown++;continue;}if(d===day){chats.push(row);coverage[sid]++;}}
+  }}
+  for(let i=1;i<=30;i++){const id='S'+String(i).padStart(2,'0');dailyStatus.textContent='正在读取行为回忆 '+id+'（'+i+'/30）…';recalls.push(...toRows(await get(id),day));}
+  const note=['数据日期（北京时间）：'+day,'读取范围：S01–S30；聊天课次 W10、W11、W12','聊天原始消息：'+chats.length+' 条（学生、AI等角色分别保留）','各课消息数：'+JSON.stringify(coverage),'无可解析时间的源消息（未纳入单日筛选）：'+unknown,'行为回忆有效答卷：'+recalls.length+' 条（含整体未求助原因；同题取该日最新有效答卷）','行为回忆只纳入当前有效题库及整体原因，不包含待核实归档或实验组专属历史求助回顾。','全部18个聊天批次及30名学生回忆接口读取成功；零记录不等于未参加。','此为只读导出，未更新题库、未修改原始数据。'].join('\r\n');
+  const blob=dailyZip([['AI对话-'+day+'.csv',dailyCsv(header,chats)],['AI求助后行为回忆-'+day+'.csv','\uFEFF'+[headers,...recalls].map(row=>row.map(quote).join(',')).join('\r\n')],['导出核查说明.txt',note]]);
+  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='研究数据-'+day+'.zip';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  dailyStatus.textContent='已向浏览器发出ZIP下载请求：AI消息 '+chats.length+' 条，行为回忆 '+recalls.length+' 条。'+(unknown?'另有 '+unknown+' 条原始消息时间无法识别，未计入当日，请核查。':'')+' 请打开ZIP核对。';
+ }catch(e){dailyStatus.textContent='下载未完成：'+e.message+'。未生成可能不完整的ZIP，可通过原有分项下载入口重试。';}
+ finally{dailyButton.disabled=false;dailyDate.disabled=false;}
+};
