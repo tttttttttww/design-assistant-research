@@ -48,7 +48,37 @@ if(i===0&&!row.taskDone)row.practice=Array.isArray(b.practice)?b.practice.slice(
 row.answers.push(v);row.correct.push(v===questions[i].key);row.score=row.correct.filter(Boolean).length;row.updatedAt=Date.now();if(row.answers.length===questions.length)row.submittedAt=row.updatedAt;
 await write(k,row);res.json(result(row))})}));
 router.post('/network-lesson/submit',wrap(async(req,res)=>{throw err('测评已改为逐题提交，请刷新课堂页面',409)}));
-async function getResults(c){const r=await room(c),prefix=root+'/submissions/'+r.id+'/';const keys=await storage.listObjects(prefix,500),rows=(await Promise.all(keys.map(k=>read(k.key)))).filter(Boolean).sort((a,b)=>(a.startedAt||a.submittedAt||0)-(b.startedAt||b.submittedAt||0));const members=await storage.listObjects(root+'/members/'+r.id+'/',500);const known=new Set(rows.map(x=>x.id));for(const m of members){const id=m.key.split('/').at(-1).replace(/\.json$/,'');if(!known.has(id)){const v=await read(m.key);if(v)rows.push({id,name:v.name,answers:[],correct:[],practice:[],score:0,joinedAt:v.joinedAt})}}return {room:{...r,open:active(r),expired:expired(r)},serverNow:Date.now(),joined:members.length,rows,questions}}
+async function getRawResults(r){const prefix=root+'/submissions/'+r.id+'/';const keys=await storage.listObjects(prefix,500),rows=(await Promise.all(keys.map(k=>read(k.key)))).filter(Boolean).sort((a,b)=>(a.startedAt||a.submittedAt||0)-(b.startedAt||b.submittedAt||0));const members=await storage.listObjects(root+'/members/'+r.id+'/',500);const known=new Set(rows.map(x=>x.id));for(const m of members){const id=m.key.split('/').at(-1).replace(/\.json$/,'');if(!known.has(id)){const v=await read(m.key);if(v)rows.push({id,name:v.name,answers:[],correct:[],practice:[],score:0,joinedAt:v.joinedAt})}}return {room:{...r,open:active(r),expired:expired(r)},serverNow:Date.now(),joined:members.length,rows,questions}}
+// Historical reporting correction: on 2026-12-14, class 2 used class 1's entry.
+// The 87-record teacher export shows two non-overlapping batches (43 + 44).
+// Scope this read-only reassignment to the original room and that afternoon only.
+// Do not move, delete or rewrite stored answers or change student authentication.
+function classOneAfternoonCorrection(r,row){
+  const t=row.joinedAt||row.startedAt||row.lab?.[0]?.submittedAt||0;
+  return r.classId==='1'&&r.createdAt===1797213667481&&
+    t>=1797220800000&&t<1797228000000; // 12:00–14:00 China time
+}
+async function getResults(c){
+  if(c!=='1'&&c!=='2')return getRawResults(await room(c));
+  const r1=await read(roomKey('1'));
+  if(c==='1'){
+    if(!r1)throw err('老师尚未开放本班',404);
+    const d=await getRawResults(r1);
+    const rows=d.rows.filter(row=>!classOneAfternoonCorrection(r1,row));
+    return {...d,rows,joined:d.joined-(d.rows.length-rows.length)};
+  }
+  const r2=await read(roomKey('2'));
+  const d2=r2?await getRawResults(r2):null;
+  const source=r1&&r1.createdAt===1797213667481?await getRawResults(r1):null;
+  const moved=source?source.rows.filter(row=>classOneAfternoonCorrection(r1,row)):[];
+  if(!d2&&!moved.length)throw err('老师尚未开放本班',404);
+  // A reporting-only room allows the existing teacher board and CSV to display
+  // the corrected class even when no physical class-2 room was created.
+  const base=d2||{room:{...source.room,classId:'2',open:false},serverNow:Date.now(),joined:0,rows:[],questions};
+  const ids=new Set(base.rows.map(row=>row.id));
+  const extra=moved.filter(row=>!ids.has(row.id));
+  return {...base,joined:base.joined+extra.length,rows:[...base.rows,...extra].sort((a,b)=>(a.joinedAt||a.startedAt||0)-(b.joinedAt||b.startedAt||0))};
+}
 router.get('/network-lesson/results/:classId',requireAdmin,wrap(async(req,res)=>res.json(await getResults(req.params.classId))));
 router.get('/network-lesson/download/:classId',requireAdmin,wrap(async(req,res)=>{const d=await getResults(req.params.classId),q=d.questions;const quote=v=>'"'+String(v??'').replace(/^[\s]*[=+@-]/,m=>"'"+m).replace(/"/g,'""')+'"';const rows=[['姓名','正确题数','已答题数','完成状态',...q.map(x=>'第'+x.lesson+'课 Q'+x.id+' '+x.q),'ipconfig','ping','tracert','netstat','故障判断答案','故障判断正误',...labNames.flatMap((n,i)=>[...labFields[i].map(k=>'任务'+(i+1)+' '+k),'任务'+(i+1)+' 自动判定',...(caseFields[i]?[...caseFields[i].map(k=>'任务'+(i+1)+' 案例 '+k),'任务'+(i+1)+' 案例自动判定']:[])])],...d.rows.map(r=>[r.name,r.score,r.answers.length,r.answers.length===q.length?'完成':d.room.expired?'超时未完成':'未完成',...q.map((x,i)=>r.correct[i]===undefined?'未答':(r.correct[i]?'正确：':'错误：')+x.options[r.answers[i]]),...Array.from({length:4},(_,i)=>r.practice?.[i]||''),Number.isInteger(r.diagnosisChoice)?['DNS域名解析','本机未联网','显示器故障'][r.diagnosisChoice]:'未答',r.diagnosisCorrect===true?'正确':r.diagnosisCorrect===false?'错误':'未答',...labNames.flatMap((_,i)=>{const a=r.lab?.[i];const isCase=a?.caseVersion===3,mark=a?(a.marks?a.marks.filter(Boolean).length+'/'+a.marks.length:'已提交模拟操作'):'未答';return [...labFields[i].map((__,k)=>isCase?'':a?.values[k]||''),isCase?'':mark,...(caseFields[i]?[...caseFields[i].map((__,k)=>isCase?a.values[k]||'':''),isCase?mark:'']:[])]})])];res.setHeader('Content-Type','text/csv; charset=utf-8');res.setHeader('Content-Disposition','attachment; filename="network-class-'+d.room.classId+'.csv"');res.send('\uFEFF'+rows.map(a=>a.map(quote).join(',')).join('\r\n'))}));
 export default router;
