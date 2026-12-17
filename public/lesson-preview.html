@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>课次界面预览｜设计思维工作坊</title><link rel="stylesheet" href="/css/app.css?v=20261204r1">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden}body{display:flex;flex-direction:column;background:#f3f5f1}
+.preview-bar{background:#fff;border-bottom:1px solid #d9e0d7;padding:14px 22px;display:flex;gap:12px;align-items:end;flex-wrap:wrap;flex-shrink:0}
+.preview-head{min-width:200px;align-self:center}.preview-head strong{font-size:19px;color:#234c40;display:block}.preview-head small{font-size:12px;color:#607067}
+.preview-bar label{font-size:12px;font-weight:650;display:flex;flex-direction:column;gap:5px;margin:0}.preview-bar select{min-height:38px;width:auto;max-width:350px;padding:7px 12px}
+.preview-frame{width:100%;flex:1;min-height:0;border:0;background:white}.preview-frame:fullscreen{width:100%;height:100%;background:#fff}
+#previewStatus{padding:5px 22px;font-size:12px;color:#56635a;margin:0;flex-shrink:0}#previewStatus:empty{display:none}
+@media(max-width:720px){.preview-bar{padding:10px;gap:8px}.preview-bar select{max-width:240px}.preview-head{width:100%}}
+</style></head><body>
+<div class="preview-bar"><div class="preview-head"><strong>课次界面预览</strong><small>教师截图专用 · 不写入正式数据</small></div>
+<label>实际课次<select id="pvLesson" disabled></select></label>
+<label>学生界面<select id="pvGroup" disabled><option value="A">对照组</option><option value="B">实验组</option></select></label>
+<label>预览环节<select id="pvStage" disabled></select></label>
+<button type="button" class="btn secondary mini" id="pvReload" disabled>重新预览</button><button type="button" class="btn mini" id="pvFull" disabled>全屏截图</button><a class="btn ghost mini" href="/admin.html#classPanel">返回后台</a></div>
+<p id="previewStatus" role="status">正在读取课次配置…</p>
+<iframe class="preview-frame" id="pvFrame" title="学生端界面预览" sandbox="allow-scripts" allowfullscreen></iframe>
+<script src="/js/teacher-lesson-names.js?v=20261207-withdrawal"></script>
+<script src="/js/lesson-preview.js?v=20261217"></script>
+</body></html>

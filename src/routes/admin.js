@@ -11,6 +11,7 @@ import { latest as latestWorkshop } from '../services/workshopService.js';
 import { allPeerReviews } from '../services/peerReviewService.js';
 import { getMeasurements, getMessageCoding, putMessageCoding, codingDataset, getInterviewNote, putInterviewNote, interviewDataset, getArtifactAssessments, putArtifactAssessment, artifactEvidenceDataset, processSequenceDataset, measurementMeta } from '../services/measurementService.js';
 import { getFinalProductScores, putFinalProductScore, finalProductDataset, productScoreHeaders } from '../services/finalProductService.js';
+import { lessonPreviewData } from '../config/lessonPreview.js';
 import { SESSIONS, QUESTIONNAIRE_ITEMS, QUESTIONNAIRE_META, QUESTIONNAIRE_VERSION, PROTECTED_SESSION_IDS } from '../config/researchConfig.js';
 import { normalizeParticipantId, validateParticipantId, isTestParticipant } from '../utils/validators.js';
 import { parseRosterBuffer, validateRosterRows } from '../utils/rosterImport.js';
@@ -174,6 +175,11 @@ router.post('/logout', requireAdmin, async (req, res) => {
   if (req.cookies?.admin_session) await storageService.deleteObject(`admin-sessions/${req.cookies.admin_session}.json`);
   res.clearCookie('admin_session', { path: '/' });
   res.json({ success: true });
+});
+
+router.get('/lesson-preview', requireAdmin, (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.json(lessonPreviewData());
 });
 
 router.get('/settings', requireAdmin, async (req, res) => {
