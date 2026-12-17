@@ -32,14 +32,23 @@
        const bundled=model.replace(/^export\s+/gm,'')+'\n'+review.replace(/^import[^\n]*\n/,'');
        html=html.replace(/<script\s+type="module"[^>]*src="\/js\/design-review\.js[^"]*"[^>]*><\/script>/,()=>'<script>'+scriptText(bundled)+'</script>');
      }
+     const config={state:row.variants[mode],group:mode,view,page,forms:data.forms};
+     const common=/<script\s+src="\/js\/common\.js[^"]*"[^>]*><\/script>/i;
+     if(!common.test(html))throw Error('学生端页面未完整加载，请检查平台部署或访问授权');
+     html=html.replace(common,()=>'<script>window.PreviewConfig='+inlineJSON(config)+'</script><script src="/js/lesson-preview-runtime.js?v=20261217"></script>');
+     // Fetch the public source in the authenticated parent, then inline it; the opaque child
+     // requires no cookies or network access (including on protected EdgeOne preview links).
+     const styles=[...html.matchAll(/<link\s+[^>]*href="(\/css\/[^"]+)"[^>]*>/gi)];
+     const scripts=[...html.matchAll(/<script\s+src="(\/js\/[^"]+)"[^>]*><\/script>/gi)];
+     const content=await Promise.all([...styles,...scripts].map(m=>source(m[1])));
+     styles.forEach((m,i)=>{html=html.replace(m[0],()=>'<style>'+content[i].replace(/<\/style/gi,'<\\/style')+'</style>')});
+     scripts.forEach((m,i)=>{html=html.replace(m[0],()=>'<script>'+scriptText(content[styles.length+i])+'</script>')});
      if(request!==seq)return;
      const origin=location.origin;
-     // Opaque sandbox + CSP: scripts and public assets may load; no requests, submissions,
-     // persistent browser storage, top-level navigation, or pop-up windows from the student preview.
-     const csp="default-src 'none'; script-src "+origin+" 'unsafe-inline'; style-src "+origin+" 'unsafe-inline'; img-src "+origin+" data: blob:; font-src "+origin+" data:; connect-src 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; base-uri "+origin;
+     // Opaque sandbox + strict CSP: no network requests, submissions, persistent browser
+     // storage, top-level navigation, or pop-up windows from the student preview.
+     const csp="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; base-uri "+origin;
      html=html.replace(/<head>/i,()=>'<head><meta http-equiv="Content-Security-Policy" content="'+csp+'"><base href="'+origin+'/">');
-     const config={state:row.variants[mode],group:mode,view,page,forms:data.forms};
-     html=html.replace(/<script\s+src="\/js\/common\.js[^"]*"[^>]*><\/script>/i,()=>'<script>window.PreviewConfig='+inlineJSON(config)+'</script><script src="/js/lesson-preview-runtime.js?v=20261217"></script>');
      frame.srcdoc=html;status.textContent='第'+row.number+'节 · '+TeacherLessonNames.title(row.id)+' · 当前版本界面示意；无真实学生记录。';
      $('pvFull').disabled=false;
    }catch(e){if(request===seq){status.textContent=e.message+'，请重新预览。';}}
