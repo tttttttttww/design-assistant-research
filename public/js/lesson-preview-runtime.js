@@ -6,7 +6,7 @@
  const clone=o=>structuredClone(o), stamp=()=>new Date().toISOString();
  function memoryStorage(){const m=new Map();return {get length(){return m.size},key:i=>[...m.keys()][i]??null,getItem:k=>m.get(String(k))??null,setItem:(k,v)=>m.set(String(k),String(v)),removeItem:k=>m.delete(String(k)),clear:()=>m.clear()}}
  const ss=memoryStorage(),ls=memoryStorage();
- for(const [k,v] of [['sessionStorage',ss],['localStorage',ls]]){try{Object.defineProperty(window,k,{value:v,configurable:false})}catch{}}
+ for(const [k,v] of [['sessionStorage',ss],['localStorage',ls]]){Object.defineProperty(window,k,{value:v,configurable:false});if(window[k]!==v)throw Error('无法隔离学生浏览器数据');}
  // The workshop UI checks its pending-image cache even before a file is selected.
  // Provide an empty disposable cache, so it does not show a false storage error.
  if(page==='workshop'){
@@ -14,7 +14,7 @@
    const database={close(){},transaction(){
      const tx={objectStore(){const request=fn=>{const req={};queueMicrotask(()=>{req.result=fn();req.onsuccess?.();queueMicrotask(()=>tx.oncomplete?.())});return req};return {get:key=>request(()=>files.get(key)),put:(v,key)=>request(()=>{files.set(key,v);return key}),delete:key=>request(()=>files.delete(key))}}};return tx;
    }};
-   try{Object.defineProperty(window,'indexedDB',{value:{open(){const req={result:database};queueMicrotask(()=>req.onsuccess?.());return req}},configurable:false})}catch{}
+   Object.defineProperty(window,'indexedDB',{value:{open(){const req={result:database};queueMicrotask(()=>req.onsuccess?.());return req}},configurable:false});
  }
  const esc=(s='')=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
  const reviewComplete=view!=='review-entry'&&view!=='home'&&view!=='recall';
@@ -99,6 +99,7 @@
    }else return true;
    return false;
  }
+ window.PreviewRuntimeReady=true;
  const observer=new MutationObserver(()=>{if(autoOpen())observer.disconnect()});
  observer.observe(document.documentElement,{childList:true,subtree:true});if(autoOpen())observer.disconnect();
 })();

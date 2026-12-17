@@ -22,7 +22,15 @@ for(const lesson of d.lessons)for(const group of ['A','B']){
  const deny=await context.fetch('/express/api/admin/settings',{method:'POST',body:'{}'});assert.equal(deny.status,400);
 }
 const html=fs.readFileSync('public/lesson-preview.html','utf8'),admin=fs.readFileSync('public/admin.html','utf8'),script=fs.readFileSync('public/js/lesson-preview.js','utf8');
-assert(html.includes('sandbox="allow-scripts"'));assert(!html.includes('allow-same-origin'));assert(script.includes("connect-src 'none'"));assert(admin.includes('href="/lesson-preview.html"'));
+assert(html.includes('sandbox="allow-scripts allow-same-origin"'));assert(!script.includes('srcdoc'));assert(admin.includes('href="/lesson-preview.html"'));
+for(const page of ['task','workshop','design-review']){
+ const frame=fs.readFileSync('public/lesson-preview-'+page+'.html','utf8');
+ assert(frame.includes("connect-src 'none'"));assert(frame.includes("form-action 'none'"));
+ assert(frame.includes('/js/lesson-preview-frame.js'));assert(!frame.includes('/js/common.js'));
+ const original=fs.readFileSync('public/'+page+'.html','utf8');
+ assert.deepEqual([...frame.matchAll(/href="(\/css\/[^"]+)"/g)].map(m=>m[1]),[...original.matchAll(/href="(\/css\/[^"]+)"/g)].map(m=>m[1]));
+}
+assert(script.includes('lesson-preview-rendered'));assert(script.includes('requestFullscreen'));
 const model=fs.readFileSync('public/js/design-review-model.js','utf8').replace(/^export\s+/gm,'');
 const review=fs.readFileSync('public/js/design-review.js','utf8').replace(/^import[^\n]*\n/,'');
 new vm.Script(model+'\n'+review);

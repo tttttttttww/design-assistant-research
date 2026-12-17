@@ -8,6 +8,7 @@
 .preview-bar label{font-size:12px;font-weight:650;display:flex;flex-direction:column;gap:5px;margin:0}.preview-bar select{min-height:38px;width:auto;max-width:350px;padding:7px 12px}
 .preview-frame{width:100%;flex:1;min-height:0;border:0;background:white}.preview-frame:fullscreen{width:100%;height:100%;background:#fff}
 #previewStatus{padding:5px 22px;font-size:12px;color:#56635a;margin:0;flex-shrink:0}#previewStatus:empty{display:none}
+body.preview-only .preview-bar,body.preview-only #previewStatus{display:none}#pvExitCapture{position:fixed;right:14px;bottom:12px;z-index:999;border:1px solid #d9e0d7;background:white;opacity:.3}#pvExitCapture:hover{opacity:1}#pvExitCapture[hidden]{display:none}
 @media(max-width:720px){.preview-bar{padding:10px;gap:8px}.preview-bar select{max-width:240px}.preview-head{width:100%}}
 </style></head><body>
 <div class="preview-bar"><div class="preview-head"><strong>课次界面预览</strong><small>教师截图专用 · 不写入正式数据</small></div>
@@ -15,8 +16,9 @@
 <label>学生界面<select id="pvGroup" disabled><option value="A">对照组</option><option value="B">实验组</option></select></label>
 <label>预览环节<select id="pvStage" disabled></select></label>
 <button type="button" class="btn secondary mini" id="pvReload" disabled>重新预览</button><button type="button" class="btn mini" id="pvFull" disabled>全屏截图</button><a class="btn ghost mini" href="/admin.html#classPanel">返回后台</a></div>
+<button type="button" id="pvExitCapture" class="btn mini secondary" hidden>退出截图 (Esc)</button>
 <p id="previewStatus" role="status">正在读取课次配置…</p>
-<iframe class="preview-frame" id="pvFrame" title="学生端界面预览" sandbox="allow-scripts" allowfullscreen></iframe>
+<iframe class="preview-frame" id="pvFrame" title="学生端界面预览" sandbox="allow-scripts allow-same-origin" allowfullscreen></iframe>
 <script src="/js/teacher-lesson-names.js?v=20261207-withdrawal"></script>
-<script src="/js/lesson-preview.js?v=20261217r2"></script>
+<script src="/js/lesson-preview.js?v=20261217r3"></script>
 </body></html>
