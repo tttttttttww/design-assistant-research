@@ -92,14 +92,14 @@
      clearTimer();status.textContent='';ready=true;$('pvFull').disabled=false;
      if(/^W[3-9]$|^W10$/.test(current()?.id)){
        const d=frame.contentDocument,supported=group.value==='B';
-       if(supported){
+       {
          const main=d.querySelector('.course-main')||d.querySelector('main')||d.querySelector('#app');
          const old=main?.querySelector('.workspace-nav');
          const nav=d.createElement('nav');nav.className='workspace-nav';nav.setAttribute('aria-label','课堂学习流程');
          const title=d.createElement('div');title.className='workspace-nav-title';title.innerHTML='<span>学习工作台</span><strong>设计任务</strong>';nav.append(title);
          const items=d.createElement('div');items.className='workspace-nav-items';
-         for(const [i,v,t] of [[1,'strategy-demo','求助策略学习'],[2,'task','正式设计任务'],[3,'reflection-demo','历史求助回顾']]){
-           const button=d.createElement('button');button.className='workspace-jump';button.type='button';button.innerHTML='<span>0'+i+'</span><strong>'+t+'</strong>';
+         for(const [i,v,t] of (supported?[[1,'strategy-demo','求助策略学习'],[2,'task','正式设计任务'],[3,'reflection-demo','历史求助回顾']]:[[1,'task','正式设计任务']])){
+           const button=d.createElement('button');button.className='workspace-jump';button.type='button';button.innerHTML=(supported?'<span>0'+i+'</span>':'')+'<strong>'+t+'</strong>';
            if(v==='task'){button.setAttribute('aria-current','step');button.style.background='#e1ece5';}
            button.onclick=()=>{if(v==='task')return;stage.value=v;render();};items.append(button);
          }
