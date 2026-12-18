@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none';">
+<title>支架交互演示｜设计思维工作坊</title>
+<link rel="stylesheet" href="/css/app.css?v=20261204r1">
+<link rel="stylesheet" href="/css/early-lesson-polish.css?v=20261204studio">
+<link rel="stylesheet" href="/css/reading-transfer.css?v=20261207-wide">
+<style>
+.demo-toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:0 auto 16px;max-width:920px}
+.demo-toolbar label{display:grid;gap:4px;flex:1 1 240px}
+.demo-toolbar select{padding:9px 12px}
+.demo-shell{width:min(920px,100%);margin:auto}
+.demo-shell.course-side{position:static;height:auto;max-height:none;overflow:visible;padding:0}
+.demo-shell .message{overflow-wrap:anywhere;flex-shrink:0}
+.demo-shell .messages{scroll-behavior:auto}
+.demo-shell.show-all .compact-messages{height:auto;max-height:none;overflow:visible}
+.demo-shell .demo-note{margin:0 0 10px}
+.demo-shell .demo-composer{margin-top:10px}
+.demo-shell .demo-composer textarea{min-height:58px;resize:none}
+body.capture .demo-toolbar,body.capture .demo-composer,body.capture #backAdmin{display:none}
+body.capture .course-page{padding-top:12px;padding-bottom:16px}
+body.capture #exitCapture{display:block}
+#exitCapture{display:none;position:fixed;z-index:30;bottom:10px;right:10px;opacity:.25}
+#exitCapture:hover,#exitCapture:focus{opacity:1}
+@media(max-width:560px){.demo-toolbar{gap:8px}.demo-toolbar .btn{padding:8px 10px}}
+@media print{html,body{background:#fff} .demo-toolbar,.demo-composer,#exitCapture,#backAdmin{display:none!important}.topbar{position:static}.course-page{width:100%!important;padding:0!important}.demo-shell{width:100%;max-width:none}.demo-shell .compact-messages{height:auto!important;overflow:visible!important}.demo-shell .message{break-inside:avoid}.card{box-shadow:none!important}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+</style>
+</head>
+<body data-course-polish="1">
+<header class="topbar"><div class="brand">设计思维工作坊</div><div class="row"><span class="participant-tag">支架交互演示</span><a id="backAdmin" class="btn ghost mini" href="/admin.html#classPanel">返回后台</a></div></header>
+<main class="page course-page">
+<div class="demo-toolbar">
+<label>交互示例<select id="caseSelect">
+<option value="D">D · 困难识别与表达</option>
+<option value="H">H · 请求帮助</option>
+<option value="E">E · 帮助评价</option>
+<option value="P">P · 帮助加工</option>
+<option value="EP">E+P · 帮助评价与加工</option>
+<option value="S0">无额外支架 · 直接回应</option>
+</select></label>
+<button type="button" class="btn secondary mini" id="prevCase">上一例</button>
+<button type="button" class="btn secondary mini" id="nextCase">下一例</button>
+<button type="button" class="btn secondary mini" id="toggleExpand" aria-pressed="true">恢复原界面滚动</button>
+<button type="button" class="btn mini" id="capture">全屏截图</button>
+<button type="button" class="btn secondary mini" id="print">打印 / PDF</button>
+</div>
+<aside class="course-side demo-shell show-all" id="demoShell">
+<section class="card sticky-card ai-card" aria-label="AI设计助手演示">
+<div class="row between"><div><span class="eyebrow">AI设计助手</span><h2>AI设计助手</h2></div><span class="badge" id="caseBadge">D · 困难识别与表达</span></div>
+<p class="small student-chat-intro demo-note">支架设计演示 · 预设理想交互，非真实课堂对话记录。</p>
+<div id="chatBox" class="chat-embed">
+<div class="messages compact-messages" id="messages" aria-live="polite"></div>
+<div class="demo-composer">
+<div class="composer-tools"><span class="small">仅预览，不发送消息或上传图片。</span></div>
+<div class="composer-wrap"><textarea id="message" placeholder="输入你现在想问AI的内容……" readonly aria-label="演示输入框（只读）"></textarea><button class="btn" type="button" disabled>发送</button></div>
+</div>
+</div>
+</section>
+</aside>
+</main>
+<button type="button" class="btn secondary mini" id="exitCapture">退出截图 (Esc)</button>
+<script src="/js/scaffold-demo.js?v=20261218"></script>
+</body></html>
