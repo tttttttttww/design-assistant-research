@@ -42,6 +42,7 @@
  const options=(s,items,value)=>{s.replaceChildren(...items.map(([v,t])=>new Option(t,v)));if(items.some(x=>x[0]===value))s.value=value};
  function stages(){
    const row=current(),s=row.variants[group.value],id=row.id,items=[];
+   if(group.value==='B'&&/^W[3-9]$|^W10$/.test(id))items.push(['strategy-demo','求助策略学习'],['reflection-demo','历史求助回顾']);
    if(id==='W9')items.push(['home','任务大厅'],['assessment','学习测评'],['portfolio','我的作品'],['practice','学习小练习'],['review','同伴互评'],['vote','作品投票'],['improve','作品改进'],['reflection','学习回顾']);
    else{
      if(s.orientation)items.push(['orientation','课前学习 / 求助小练习']);
@@ -59,6 +60,13 @@
    const request=++seq,row=current(),mode=group.value,view=stage.value;
    if(!row||!row.variants[mode]||!view)return;
    ready=false;
+   const demo=group.value==='B'&&/^W[3-9]$|^W10$/.test(row.id);
+   if(view==='strategy-demo'||view==='reflection-demo'){
+     pending=null;clearTimer();status.textContent='';ready=false;
+     frame.src='/lesson-preview-scaffold.html?lesson='+row.id+'&view='+view+'&pv='+request;
+     frame.onload=()=>{frame.onload=null;ready=true;$('pvFull').disabled=false;scheduleFit();};
+     return;
+   }
    const page=view==='recall'?'design-review':row.id==='W9'?'workshop':'task';
    pending={serial:String(request),config:{state:row.variants[mode],group:mode,view,page,forms:data.forms},row};
    clearTimer();status.textContent='正在加载…';$('pvFull').disabled=true;
@@ -66,7 +74,9 @@
    timer=setTimeout(()=>{if(pending?.serial===String(request)){status.textContent='加载超时，请点击刷新。';toolsOpen(true);}},16000);
  }
  window.addEventListener('message',e=>{
-   if(e.source!==frame.contentWindow||e.origin!==location.origin||!pending)return;
+   if(e.source!==frame.contentWindow||e.origin!==location.origin)return;
+   if(e.data?.type==='scaffold-demo-nav'&&group.value==='B'&&/^W[3-9]$|^W10$/.test(current()?.id)){const target=e.data.target;const opt=[...stage.options].find(o=>o.value===target)||[...stage.options].find(o=>!['strategy-demo','reflection-demo','orientation'].includes(o.value));if(opt){stage.value=opt.value;render();}return;}
+   if(!pending)return;
    const msg=e.data||{};
    if(msg.type==='lesson-preview-tools'&&String(msg.serial)===pending.serial){if(document.body.classList.contains('preview-only'))exitScreenshot();else toolsOpen(true);return;}
    if(msg.type==='lesson-preview-nav'){
@@ -78,7 +88,9 @@
    if(msg.type==='lesson-preview-request'){
      frame.contentWindow.postMessage({type:'lesson-preview-config',serial:pending.serial,config:pending.config},location.origin);
    }else if(msg.type==='lesson-preview-rendered'){
-     clearTimer();status.textContent='';ready=true;$('pvFull').disabled=false;scheduleFit();
+     clearTimer();status.textContent='';ready=true;$('pvFull').disabled=false;
+     if(group.value==='B'&&/^W[3-9]$|^W10$/.test(current()?.id)){const d=frame.contentDocument;const nav=d.createElement('nav');nav.style.cssText='display:flex;gap:12px;justify-content:center;padding:12px;background:#fff;border-bottom:1px solid #ddd';for(const [v,t] of [['strategy-demo','求助策略学习'],['task','正式设计任务'],['reflection-demo','历史求助回顾']]){const b=d.createElement('button');b.textContent=t;b.onclick=()=>{if(v==='task')return;stage.value=v;render();};nav.append(b);}d.body.prepend(nav);}
+     scheduleFit();
    }else if(msg.type==='lesson-preview-error'){
      clearTimer();ready=false;status.textContent='加载失败：'+msg.message+'。请点击刷新。';toolsOpen(true);$('pvFull').disabled=true;
    }
