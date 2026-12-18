@@ -230,6 +230,36 @@ const select = document.getElementById('caseSelect');
 const shell = document.getElementById('demoShell');
 const messages = document.getElementById('messages');
 const toggle = document.getElementById('toggleExpand');
+const card = shell.querySelector('.ai-card');
+let fitFrame = 0;
+function resetFit() {
+  if (fitFrame) cancelAnimationFrame(fitFrame);
+  fitFrame = 0;
+  card.style.removeProperty('zoom');
+}
+function fitCapture() {
+  fitFrame = 0;
+  if (!document.body.classList.contains('capture')) return;
+  card.style.removeProperty('zoom');
+  window.scrollTo(0, 0);
+  if (!window.CSS?.supports('zoom', '1')) return;
+  const available = Math.max(0, document.documentElement.clientHeight - card.getBoundingClientRect().top - 10);
+  if (available <= 0) return;
+  // Zoom changes effective layout width as well as height; remeasure rather than
+  // guessing from the character count. Never clip long content on small screens.
+  let scale = 1;
+  for (let i = 0; i < 6; i++) {
+    const height = card.getBoundingClientRect().height;
+    if (!height || height <= available + 1 || scale <= 0.55) break;
+    scale = Math.max(0.55, Math.min(scale - 0.01, scale * available / height));
+    card.style.zoom = String(scale);
+  }
+}
+function scheduleFit() {
+  if (!document.body.classList.contains('capture')) return;
+  if (fitFrame) cancelAnimationFrame(fitFrame);
+  fitFrame = requestAnimationFrame(fitCapture);
+}
 let expanded = true;
 let wasExpanded = true;
 function setExpanded(value) {
@@ -255,6 +285,7 @@ function render(key) {
   const index = keys.indexOf(select.value);
   document.getElementById('prevCase').disabled = index <= 0;
   document.getElementById('nextCase').disabled = index >= keys.length - 1;
+  scheduleFit();
 }
 function move(delta) {
   select.value = keys[Math.max(0, Math.min(keys.length - 1, keys.indexOf(select.value) + delta))];
@@ -266,12 +297,14 @@ function capture() {
   setExpanded(true);
   document.body.classList.add('capture');
   window.scrollTo(0, 0);
+  scheduleFit();
   // Fallback remains usable even if the browser rejects full-screen.
   if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
 }
 function exitCapture() {
   if (!document.body.classList.contains('capture')) return;
   document.body.classList.remove('capture');
+  resetFit();
   setExpanded(wasExpanded);
   if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
 }
@@ -282,7 +315,9 @@ toggle.addEventListener('click', () => setExpanded(!expanded));
 document.getElementById('capture').addEventListener('click', capture);
 document.getElementById('exitCapture').addEventListener('click', exitCapture);
 document.getElementById('print').addEventListener('click', () => window.print());
-document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) exitCapture(); });
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) exitCapture(); else scheduleFit(); });
+window.addEventListener('resize', scheduleFit);
+if (document.fonts?.ready) document.fonts.ready.then(scheduleFit);
 document.addEventListener('keydown', event => { if (event.key === 'Escape') exitCapture(); });
 setExpanded(true);
 render('D');

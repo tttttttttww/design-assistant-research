@@ -8,28 +8,34 @@
 <link rel="stylesheet" href="/css/early-lesson-polish.css?v=20261204studio">
 <link rel="stylesheet" href="/css/reading-transfer.css?v=20261207-wide">
 <style>
-.demo-toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:0 auto 16px;max-width:920px}
+/* Screenshot layout only: shared student styles remain unchanged. */
+body[data-course-polish="1"].scaffold-demo .course-page{width:96%;max-width:none;padding:12px 0 16px}
+.scaffold-demo .demo-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:0 0 10px;width:100%;max-width:none}
 .demo-toolbar label{display:grid;gap:4px;flex:1 1 240px}
 .demo-toolbar select{padding:9px 12px}
-.demo-shell{width:min(920px,100%);margin:auto}
-.demo-shell.course-side{position:static;height:auto;max-height:none;overflow:visible;padding:0}
-.demo-shell .message{overflow-wrap:anywhere;flex-shrink:0}
-.demo-shell .messages{scroll-behavior:auto}
-.demo-shell.show-all .compact-messages{height:auto;max-height:none;overflow:visible}
-.demo-shell .demo-note{margin:0 0 10px}
-.demo-shell .demo-composer{margin-top:10px}
-.demo-shell .demo-composer textarea{min-height:58px;resize:none}
-body.capture .demo-toolbar,body.capture .demo-composer,body.capture #backAdmin{display:none}
-body.capture .course-page{padding-top:12px;padding-bottom:16px}
+body[data-course-polish="1"].scaffold-demo .demo-shell.course-side{width:100%;max-width:none;margin:0;position:static;height:auto;max-height:none;overflow:visible;padding:0;scrollbar-gutter:auto}
+body[data-course-polish="1"].scaffold-demo .demo-shell .ai-card{padding:12px 16px}
+.scaffold-demo .demo-shell .message{overflow-wrap:anywhere;flex-shrink:0;padding:9px 14px}
+.scaffold-demo .demo-shell .message.assistant{max-width:90%;width:auto}
+.scaffold-demo .demo-shell .message.user{max-width:78%}
+body[data-course-polish="1"].scaffold-demo .demo-shell .messages{scroll-behavior:auto;gap:8px;padding:10px}
+body[data-course-polish="1"].scaffold-demo .demo-shell.show-all .compact-messages{height:auto;max-height:none;overflow:visible}
+.scaffold-demo .demo-shell .demo-note{margin:0 0 5px}
+.scaffold-demo .demo-shell .chat-embed{margin-top:7px;padding-top:7px}
+.scaffold-demo .demo-shell .demo-composer{margin-top:7px}
+.scaffold-demo .demo-shell .demo-composer textarea{min-height:58px;resize:none}
+.scaffold-demo .topbar{height:auto;min-height:44px;padding:8px 2vw}
+body.capture .demo-toolbar,body.capture .demo-composer,body.capture .topbar{display:none}
+body[data-course-polish="1"].scaffold-demo.capture .course-page{padding:6px 0 8px}
 body.capture #exitCapture{display:block}
-#exitCapture{display:none;position:fixed;z-index:30;bottom:10px;right:10px;opacity:.25}
-#exitCapture:hover,#exitCapture:focus{opacity:1}
-@media(max-width:560px){.demo-toolbar{gap:8px}.demo-toolbar .btn{padding:8px 10px}}
-@media print{html,body{background:#fff} .demo-toolbar,.demo-composer,#exitCapture,#backAdmin{display:none!important}.topbar{position:static}.course-page{width:100%!important;padding:0!important}.demo-shell{width:100%;max-width:none}.demo-shell .compact-messages{height:auto!important;overflow:visible!important}.demo-shell .message{break-inside:avoid}.card{box-shadow:none!important}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+#exitCapture{display:none;position:fixed;z-index:30;bottom:10px;right:10px;opacity:0}
+#exitCapture:hover,#exitCapture:focus-visible{opacity:1}
+@media(max-width:560px){.demo-toolbar{gap:6px}.demo-toolbar .btn{padding:8px 10px}body[data-course-polish="1"].scaffold-demo .demo-shell .ai-card{padding:9px}.scaffold-demo .demo-shell .message{padding:8px 10px}}
+@media print{html,body{background:#fff} .demo-toolbar,.demo-composer,#exitCapture{display:none!important}.topbar{position:static}body[data-course-polish="1"].scaffold-demo .course-page{width:100%!important;padding:0!important}.demo-shell .ai-card{zoom:1!important}.demo-shell .compact-messages{height:auto!important;overflow:visible!important}.demo-shell .message{break-inside:avoid}.card{box-shadow:none!important}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 </style>
 </head>
-<body data-course-polish="1">
-<header class="topbar"><div class="brand">设计思维工作坊</div><div class="row"><span class="participant-tag">支架交互演示</span><a id="backAdmin" class="btn ghost mini" href="/admin.html#classPanel">返回后台</a></div></header>
+<body data-course-polish="1" class="scaffold-demo">
+<header class="topbar"><div class="brand">设计思维工作坊</div></header>
 <main class="page course-page">
 <div class="demo-toolbar">
 <label>交互示例<select id="caseSelect">
@@ -72,5 +78,5 @@ body.capture #exitCapture{display:block}
 </aside>
 </main>
 <button type="button" class="btn secondary mini" id="exitCapture">退出截图 (Esc)</button>
-<script src="/js/scaffold-demo.js?v=20261218r2"></script>
+<script src="/js/scaffold-demo.js?v=20261218r3"></script>
 </body></html>
