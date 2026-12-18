@@ -4,6 +4,22 @@
  if(!window.PreviewConfig||window.parent===window)return;
  const {state,group,view,page,forms}=window.PreviewConfig, id='预览学生', sid=state.session.id;
  const clone=o=>structuredClone(o), stamp=()=>new Date().toISOString();
+ // Presentation-only: keep the synthetic identity for isolated APIs, but hide it on screen.
+ const presentationStyle=document.createElement('style');
+ presentationStyle.textContent='[data-participant-tag],#identity{display:none!important}';
+ document.head.append(presentationStyle);
+ // Keep source attribution in the original teaching configuration. In this
+ // presentation view only, retain the teaching process without the source line.
+ function presentationSession(session){
+   if(!session)return;
+   if(Array.isArray(session.brief))session.brief=session.brief.map(text=>
+     typeof text==='string'&&text.startsWith('本任务改编自 Stanford d.school')?
+       '本任务包括“理解体验—定义问题—构思—获得反馈—修改”的核心过程。':text);
+   if(session.bonus_task)session.bonus_task={...session.bonus_task,source_course:''};
+ }
+ presentationSession(state.session);presentationSession(state.carry_from?.session);
+ // Escape lets teachers recover the switcher even while focus is inside the frame.
+ window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!parent.document.fullscreenElement)parent.postMessage({type:'lesson-preview-tools',serial:new URLSearchParams(location.search).get('pv')},location.origin);});
  function memoryStorage(){const m=new Map();return {get length(){return m.size},key:i=>[...m.keys()][i]??null,getItem:k=>m.get(String(k))??null,setItem:(k,v)=>m.set(String(k),String(v)),removeItem:k=>m.delete(String(k)),clear:()=>m.clear()}}
  const ss=memoryStorage(),ls=memoryStorage();
  for(const [k,v] of [['sessionStorage',ss],['localStorage',ls]]){Object.defineProperty(window,k,{value:v,configurable:false});if(window[k]!==v)throw Error('无法隔离学生浏览器数据');}

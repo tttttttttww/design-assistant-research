@@ -29,7 +29,7 @@
    try{
      window.PreviewConfig=e.data.config;
      if(window.PreviewConfig.page!==page)throw Error('预览类型不匹配');
-     await load('/js/lesson-preview-runtime.js?v=20261217r3');
+     await load('/js/lesson-preview-runtime.js?v=20261218r4');
      if(!window.PreviewRuntimeReady)throw Error('安全预览运行环境未初始化，已停止加载');
      for(const [src,type] of sources[page])await load(src,type);
      const watch=setInterval(()=>{

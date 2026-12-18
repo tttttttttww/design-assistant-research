@@ -2,6 +2,8 @@
  'use strict';
  const $=id=>document.getElementById(id), lesson=$('pvLesson'), group=$('pvGroup'), stage=$('pvStage'), frame=$('pvFrame'), status=$('previewStatus');
  let data,seq=0;
+ const toolsOpen=value=>{document.body.classList.toggle('tools-open',value);$('pvTools').setAttribute('aria-expanded',String(value));};
+ $('pvTools').onclick=()=>toolsOpen(true);$('pvHideTools').onclick=()=>toolsOpen(false);
  const current=()=>data.lessons.find(x=>x.id===lesson.value);
  const options=(s,items,value)=>{s.replaceChildren(...items.map(([v,t])=>new Option(t,v)));if(items.some(x=>x[0]===value))s.value=value};
  function stages(){
@@ -23,13 +25,14 @@
    const request=++seq,row=current(),mode=group.value,view=stage.value;
    const page=view==='recall'?'design-review':row.id==='W9'?'workshop':'task';
    pending={serial:String(request),config:{state:row.variants[mode],group:mode,view,page,forms:data.forms},row};
-   clearTimer();status.textContent='正在打开第'+row.number+'节，加载原学生端样式与任务…';$('pvFull').disabled=true;
-   frame.src='/lesson-preview-'+page+'.html?pv='+request+'&v=20261217r3';
-   timer=setTimeout(()=>{if(pending?.serial===String(request)){status.textContent='预览超时，点击重新预览；若仍失败，请检查腾讯云最新部署和访问授权。';}},16000);
+   clearTimer();status.textContent='正在加载…';$('pvFull').disabled=true;
+   frame.src='/lesson-preview-'+page+'.html?pv='+request+'&v=20261218r4';
+   timer=setTimeout(()=>{if(pending?.serial===String(request)){status.textContent='加载超时，请点击刷新。';toolsOpen(true);}},16000);
  }
  window.addEventListener('message',e=>{
    if(e.source!==frame.contentWindow||e.origin!==location.origin||!pending)return;
    const msg=e.data||{};
+   if(msg.type==='lesson-preview-tools'&&String(msg.serial)===pending.serial){if(document.body.classList.contains('preview-only'))exitScreenshot();else toolsOpen(true);return;}
    if(msg.type==='lesson-preview-nav'){
      if(msg.target==='recall'&&[...stage.options].some(o=>o.value==='recall')){stage.value='recall';render();}
      else if(msg.target==='task'){stages();stage.selectedIndex=0;render();}
@@ -39,9 +42,9 @@
    if(msg.type==='lesson-preview-request'){
      frame.contentWindow.postMessage({type:'lesson-preview-config',serial:pending.serial,config:pending.config},location.origin);
    }else if(msg.type==='lesson-preview-rendered'){
-     clearTimer();const row=pending.row;status.textContent='第'+row.number+'节 · '+TeacherLessonNames.title(row.id)+' · 当前版本界面示意；无真实学生记录。';$('pvFull').disabled=false;
+     clearTimer();status.textContent='';$('pvFull').disabled=false;toolsOpen(false);
    }else if(msg.type==='lesson-preview-error'){
-     clearTimer();status.textContent='预览加载失败：'+msg.message+'。请点击重新预览。';$('pvFull').disabled=true;
+     clearTimer();status.textContent='加载失败：'+msg.message+'。请点击刷新。';toolsOpen(true);$('pvFull').disabled=true;
    }
  });
  function groups(){
@@ -52,15 +55,15 @@
  }
  lesson.onchange=()=>{stage.replaceChildren();groups();stages();void render()}; group.onchange=()=>{stages();void render()};stage.onchange=render;
  $('pvReload').onclick=render;
- function screenshotFallback(){document.body.classList.add('preview-only');$('pvExitCapture').hidden=false;}
+ function screenshotFallback(){document.body.classList.add('preview-only');toolsOpen(false);$('pvExitCapture').hidden=false;}
  function exitScreenshot(){document.body.classList.remove('preview-only');$('pvExitCapture').hidden=true;}
- $('pvFull').onclick=()=>{if(frame.requestFullscreen) frame.requestFullscreen().catch(screenshotFallback);else screenshotFallback();};
+ $('pvFull').onclick=()=>{toolsOpen(false);if(frame.requestFullscreen) frame.requestFullscreen().catch(screenshotFallback);else screenshotFallback();};
  $('pvExitCapture').onclick=exitScreenshot;
- document.addEventListener('keydown',e=>{if(e.key==='Escape')exitScreenshot();});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(document.body.classList.contains('preview-only'))exitScreenshot();else toolsOpen(true);}});
  (async()=>{try{
    const r=await fetch('/express/api/admin/lesson-preview',{cache:'no-store',credentials:'same-origin'});if(r.status===401)throw Error('请先登录教师后台，再打开预览。');if(!r.ok)throw Error('无法读取课次配置（'+r.status+'）');
    data=await r.json();if(!Array.isArray(data.lessons)||data.lessons.length!==12)throw Error('课次配置不完整');
    options(lesson,data.lessons.map(x=>[x.id,TeacherLessonNames.label(x.id)]));for(const el of [lesson,group,stage,$('pvReload')])el.disabled=false;
    groups();stages();await render();
- }catch(e){status.textContent=e.message;}})();
+ }catch(e){status.textContent=e.message;toolsOpen(true);}})();
 })();
