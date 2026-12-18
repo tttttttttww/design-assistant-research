@@ -45,13 +45,14 @@
    if(group.value==='B'&&/^W[3-9]$|^W10$/.test(id))items.push(['strategy-demo','求助策略学习'],['reflection-demo','历史求助回顾']);
    if(id==='W9')items.push(['home','任务大厅'],['assessment','学习测评'],['portfolio','我的作品'],['practice','学习小练习'],['review','同伴互评'],['vote','作品投票'],['improve','作品改进'],['reflection','学习回顾']);
    else{
-     if(s.orientation)items.push(['orientation','课前学习 / 求助小练习']);
+     if(s.orientation&&!(group.value==='B'&&/^W[3-9]$|^W10$/.test(id)))items.push(['orientation','课前学习 / 求助小练习']);
      if(id==='W10')items.push(['review-entry','回忆调查入口'],['recall','AI求助后行为回忆']);
      if(['W11','W12'].includes(id))items.push(['home','迁移任务大厅'],['recall','AI求助后行为回忆'],['reading','阅读装置设计图纸任务']);
      else if(id==='W8')items.push(...['上传图纸与作品图','五步设计过程与发布','同伴互评','AI建议处理与提交'].map((label,i)=>['w8-'+i,label]));
      else if(s.session.task_flow)items.push(...(id==='W7'?['上传上节图纸','设计自检','图纸自主迭代','原型自主迭代','回顾与提交']:id==='W10'?['查看已有成果','成果检查','确认检查','整理作品','提交成果']:['看已有成果','找问题','AI讨论与任务一','做今天的任务','回顾与提交']).map((label,i)=>['wizard-'+i,label]));
      else items.push(['task','本节任务']);
    }
+   if(group.value==='B'&&/^W[3-9]$|^W10$/.test(id)){const i=items.findIndex(x=>x[0]==='reflection-demo');if(i>=0)items.push(items.splice(i,1)[0]);}
    options(stage,items,stage.value);
  }
  let pending=null,timer=null;
@@ -59,11 +60,11 @@
  function render(){
    const request=++seq,row=current(),mode=group.value,view=stage.value;
    if(!row||!row.variants[mode]||!view)return;
-   ready=false;
+   ready=false;frame.onload=null;$('pvFull').disabled=true;
    const demo=group.value==='B'&&/^W[3-9]$|^W10$/.test(row.id);
    if(view==='strategy-demo'||view==='reflection-demo'){
      pending=null;clearTimer();status.textContent='';ready=false;
-     frame.src='/lesson-preview-scaffold.html?lesson='+row.id+'&view='+view+'&pv='+request;
+     frame.src='/lesson-preview-scaffold.html?lesson='+row.id+'&view='+view+'&pv='+request+'&v=20261218r6';
      frame.onload=()=>{frame.onload=null;ready=true;$('pvFull').disabled=false;scheduleFit();};
      return;
    }
@@ -81,7 +82,7 @@
    if(msg.type==='lesson-preview-tools'&&String(msg.serial)===pending.serial){if(document.body.classList.contains('preview-only'))exitScreenshot();else toolsOpen(true);return;}
    if(msg.type==='lesson-preview-nav'){
      if(msg.target==='recall'&&[...stage.options].some(o=>o.value==='recall')){stage.value='recall';render();}
-     else if(msg.target==='task'){stages();stage.selectedIndex=0;render();}
+     else if(msg.target==='task'){stages();const opt=[...stage.options].find(o=>!['strategy-demo','reflection-demo','orientation','review-entry','recall'].includes(o.value));if(opt)stage.value=opt.value;render();}
      return;
    }
    if(String(msg.serial)!==pending.serial)return;
@@ -89,7 +90,14 @@
      frame.contentWindow.postMessage({type:'lesson-preview-config',serial:pending.serial,config:pending.config},location.origin);
    }else if(msg.type==='lesson-preview-rendered'){
      clearTimer();status.textContent='';ready=true;$('pvFull').disabled=false;
-     if(group.value==='B'&&/^W[3-9]$|^W10$/.test(current()?.id)){const d=frame.contentDocument;const nav=d.createElement('nav');nav.style.cssText='display:flex;gap:12px;justify-content:center;padding:12px;background:#fff;border-bottom:1px solid #ddd';for(const [v,t] of [['strategy-demo','求助策略学习'],['task','正式设计任务'],['reflection-demo','历史求助回顾']]){const b=d.createElement('button');b.textContent=t;b.onclick=()=>{if(v==='task')return;stage.value=v;render();};nav.append(b);}d.body.prepend(nav);}
+     if(/^W[3-9]$|^W10$/.test(current()?.id)){
+       const d=frame.contentDocument, nav=d.createElement('div'), supported=group.value==='B';
+       nav.setAttribute('aria-label','课堂学习流程');
+       nav.style.cssText='display:flex;gap:12px;justify-content:center;padding:16px 24px;background:#f4f8f5;border-bottom:1px solid #d4e1d8;flex-wrap:wrap';
+       const steps=supported?[['strategy-demo','1 求助策略学习'],['task','2 正式设计任务'],['reflection-demo','3 历史求助回顾']]:[['task','正式设计任务']];
+       for(const [v,t] of steps){const b=d.createElement('button');b.type='button';b.textContent=t;b.setAttribute('aria-current',v==='task'?'step':'false');b.style.cssText='flex:1;max-width:360px;min-height:44px;border-radius:8px;padding:10px 18px;font-size:15px;font-weight:600;border:1px solid #b8cfc1;cursor:pointer;'+(v==='task'?'background:#235d50;color:white':'background:white;color:#235d50');b.onclick=()=>{if(v==='task')return;stage.value=v;render();};nav.append(b);}
+       const header=d.querySelector('header');if(header)header.after(nav);else d.body.prepend(nav);
+     }
      scheduleFit();
    }else if(msg.type==='lesson-preview-error'){
      clearTimer();ready=false;status.textContent='加载失败：'+msg.message+'。请点击刷新。';toolsOpen(true);$('pvFull').disabled=true;
@@ -100,7 +108,7 @@
    const label=v=>v==='supported'?'支架AI界面':v==='free'?'普通AI界面':'无需AI';
    options(group,[['A','A组 · '+(a===b?'共同界面（'+label(a)+'）':label(a))],['B','B组 · '+(a===b?'共同界面（'+label(b)+'）':label(b))]],previous);group.disabled=false;
  }
- lesson.onchange=()=>{stage.replaceChildren();groups();stages();void render()}; group.onchange=()=>{stages();void render()};stage.onchange=render;
+ lesson.onchange=()=>{stage.replaceChildren();groups();stages();void render()}; group.onchange=()=>{stage.replaceChildren();stages();void render()};stage.onchange=render;
  $('pvReload').onclick=render;
  function enterScreenshot(){document.body.classList.add('preview-only');toolsOpen(false);$('pvExitCapture').hidden=false;scheduleFit();}
  function exitScreenshot(){document.body.classList.remove('preview-only');$('pvExitCapture').hidden=true;toolsOpen(true);if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen().catch(()=>{});scheduleFit();}
