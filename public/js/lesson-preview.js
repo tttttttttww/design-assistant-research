@@ -1,8 +1,42 @@
 (()=> {
  'use strict';
  const $=id=>document.getElementById(id), lesson=$('pvLesson'), group=$('pvGroup'), stage=$('pvStage'), frame=$('pvFrame'), status=$('previewStatus');
- let data,seq=0;
- const toolsOpen=value=>{document.body.classList.toggle('tools-open',value);$('pvTools').setAttribute('aria-expanded',String(value));};
+ let data,seq=0,ready=false,automatic=false,manualScale=100,fitFrame=0;
+ const zoom=$('pvZoom'),width=$('pvWidth'),auto=$('pvAuto'),area=$('pvArea');
+ function showScale(scale){zoom.value=String(Math.round(scale));$('pvZoomValue').textContent=Math.round(scale)+'%';}
+ function applyScale(scale){
+   showScale(scale);
+   if(ready&&frame.contentDocument?.body)frame.contentDocument.body.style.zoom=String(scale/100);
+ }
+ function setWidth(){area.style.setProperty('--preview-width',width.value+'%');$('pvWidthValue').textContent=width.value+'%';}
+ function setAutomatic(value){automatic=value;auto.setAttribute('aria-pressed',String(value));}
+ function fit(){
+   fitFrame=0;if(!ready||!automatic)return;
+   const d=frame.contentDocument;if(!d?.body)return;
+   const available=frame.clientHeight;
+   applyScale(100);
+   if(!available)return;
+   let scale=100;
+   for(let i=0;i<8;i++){
+     const height=Math.max(d.body.getBoundingClientRect().height,d.documentElement.scrollHeight);
+     if(!height||height<=available+1||scale<=40)break;
+     scale=Math.max(40,Math.min(scale-1,Math.floor(scale*available/height)));
+     applyScale(scale);
+   }
+ }
+ function scheduleFit(){
+   if(!ready)return;
+   if(!automatic){applyScale(manualScale);return;}
+   if(fitFrame)cancelAnimationFrame(fitFrame);
+   fitFrame=requestAnimationFrame(fit);
+ }
+ zoom.addEventListener('input',()=>{setAutomatic(false);manualScale=Number(zoom.value);applyScale(manualScale);});
+ width.addEventListener('input',()=>{setWidth();scheduleFit();});
+ auto.onclick=()=>{setAutomatic(true);scheduleFit();};
+ $('pvReset').onclick=()=>{setAutomatic(false);manualScale=100;width.value='100';setWidth();applyScale(100);};
+ window.addEventListener('resize',scheduleFit);
+ setWidth();showScale(manualScale);
+ const toolsOpen=value=>{document.body.classList.toggle('tools-open',value);$('pvTools').setAttribute('aria-expanded',String(value));scheduleFit();};
  $('pvTools').onclick=()=>toolsOpen(true);$('pvHideTools').onclick=()=>toolsOpen(false);
  const current=()=>data.lessons.find(x=>x.id===lesson.value);
  const options=(s,items,value)=>{s.replaceChildren(...items.map(([v,t])=>new Option(t,v)));if(items.some(x=>x[0]===value))s.value=value};
@@ -23,10 +57,12 @@
  function clearTimer(){clearTimeout(timer);timer=null;}
  function render(){
    const request=++seq,row=current(),mode=group.value,view=stage.value;
+   if(!row||!row.variants[mode]||!view)return;
+   ready=false;
    const page=view==='recall'?'design-review':row.id==='W9'?'workshop':'task';
    pending={serial:String(request),config:{state:row.variants[mode],group:mode,view,page,forms:data.forms},row};
    clearTimer();status.textContent='正在加载…';$('pvFull').disabled=true;
-   frame.src='/lesson-preview-'+page+'.html?pv='+request+'&v=20261218r4';
+   frame.src='/lesson-preview-'+page+'.html?pv='+request+'&v=20261218r5';
    timer=setTimeout(()=>{if(pending?.serial===String(request)){status.textContent='加载超时，请点击刷新。';toolsOpen(true);}},16000);
  }
  window.addEventListener('message',e=>{
@@ -42,22 +78,22 @@
    if(msg.type==='lesson-preview-request'){
      frame.contentWindow.postMessage({type:'lesson-preview-config',serial:pending.serial,config:pending.config},location.origin);
    }else if(msg.type==='lesson-preview-rendered'){
-     clearTimer();status.textContent='';$('pvFull').disabled=false;toolsOpen(false);
+     clearTimer();status.textContent='';ready=true;$('pvFull').disabled=false;scheduleFit();
    }else if(msg.type==='lesson-preview-error'){
-     clearTimer();status.textContent='加载失败：'+msg.message+'。请点击刷新。';toolsOpen(true);$('pvFull').disabled=true;
+     clearTimer();ready=false;status.textContent='加载失败：'+msg.message+'。请点击刷新。';toolsOpen(true);$('pvFull').disabled=true;
    }
  });
  function groups(){
    const previous=group.value,row=current(),a=row.variants.A.ai_variant,b=row.variants.B.ai_variant;
    const label=v=>v==='supported'?'支架AI界面':v==='free'?'普通AI界面':'无需AI';
-   if(a===b){options(group,[['A','共同界面（'+label(a)+'）']],'A');group.disabled=true;}
-   else{options(group,[['A',label(a)+'（A组）'],['B',label(b)+'（B组）']],previous);group.disabled=false;}
+   options(group,[['A','A组 · '+(a===b?'共同界面（'+label(a)+'）':label(a))],['B','B组 · '+(a===b?'共同界面（'+label(b)+'）':label(b))]],previous);group.disabled=false;
  }
  lesson.onchange=()=>{stage.replaceChildren();groups();stages();void render()}; group.onchange=()=>{stages();void render()};stage.onchange=render;
  $('pvReload').onclick=render;
- function screenshotFallback(){document.body.classList.add('preview-only');toolsOpen(false);$('pvExitCapture').hidden=false;}
- function exitScreenshot(){document.body.classList.remove('preview-only');$('pvExitCapture').hidden=true;}
- $('pvFull').onclick=()=>{toolsOpen(false);if(frame.requestFullscreen) frame.requestFullscreen().catch(screenshotFallback);else screenshotFallback();};
+ function enterScreenshot(){document.body.classList.add('preview-only');toolsOpen(false);$('pvExitCapture').hidden=false;scheduleFit();}
+ function exitScreenshot(){document.body.classList.remove('preview-only');$('pvExitCapture').hidden=true;toolsOpen(true);if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen().catch(()=>{});scheduleFit();}
+ $('pvFull').onclick=()=>{enterScreenshot();if(document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{});};
+ document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.classList.contains('preview-only'))exitScreenshot();else scheduleFit();});
  $('pvExitCapture').onclick=exitScreenshot;
  document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(document.body.classList.contains('preview-only'))exitScreenshot();else toolsOpen(true);}});
  (async()=>{try{

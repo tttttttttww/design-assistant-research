@@ -9,11 +9,11 @@
 <link rel="stylesheet" href="/css/reading-transfer.css?v=20261207-wide">
 <style>
 /* Screenshot layout only: shared student styles remain unchanged. */
-body[data-course-polish="1"].scaffold-demo .course-page{width:96%;max-width:none;padding:12px 0 16px}
-.scaffold-demo .demo-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:0 0 10px;width:100%;max-width:none}
+body[data-course-polish="1"].scaffold-demo .course-page{width:100%;max-width:none;padding:12px 0 16px}
+.scaffold-demo .demo-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:0 auto 10px;width:96%;max-width:none}
 .demo-toolbar label{display:grid;gap:4px;flex:1 1 240px}
 .demo-toolbar select{padding:9px 12px}
-body[data-course-polish="1"].scaffold-demo .demo-shell.course-side{width:100%;max-width:none;margin:0;position:static;height:auto;max-height:none;overflow:visible;padding:0;scrollbar-gutter:auto}
+body[data-course-polish="1"].scaffold-demo .demo-shell.course-side{width:var(--demo-width,96%);max-width:none;margin:0 auto;position:static;height:auto;max-height:none;overflow:visible;padding:0;scrollbar-gutter:auto}
 body[data-course-polish="1"].scaffold-demo .demo-shell .ai-card{padding:12px 16px}
 .scaffold-demo .demo-shell .message{overflow-wrap:anywhere;flex-shrink:0;padding:9px 14px}
 .scaffold-demo .demo-shell .message.assistant{max-width:90%;width:auto}
@@ -32,6 +32,11 @@ body.capture #exitCapture{display:block}
 #exitCapture:hover,#exitCapture:focus-visible{opacity:1}
 @media(max-width:560px){.demo-toolbar{gap:6px}.demo-toolbar .btn{padding:8px 10px}body[data-course-polish="1"].scaffold-demo .demo-shell .ai-card{padding:9px}.scaffold-demo .demo-shell .message{padding:8px 10px}}
 @media print{html,body{background:#fff} .demo-toolbar,.demo-composer,#exitCapture{display:none!important}.topbar{position:static}body[data-course-polish="1"].scaffold-demo .course-page{width:100%!important;padding:0!important}.demo-shell .ai-card{zoom:1!important}.demo-shell .compact-messages{height:auto!important;overflow:visible!important}.demo-shell .message{break-inside:avoid}.card{box-shadow:none!important}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+.size-controls{display:flex;align-items:end;gap:8px;flex-wrap:wrap}
+.size-controls label{display:grid;grid-template-columns:auto auto;align-items:center;gap:2px 8px;flex:0 1 130px;font-size:12px;font-weight:650}
+.size-controls output{text-align:right;font-variant-numeric:tabular-nums}
+.size-controls input[type=range]{grid-column:1/-1;width:100%;min-width:90px;padding:0;margin:0;accent-color:#174f49}
+.size-controls button[aria-pressed=true]{background:#e6eee4;color:#31584f;border-color:#a6bdad}
 </style>
 </head>
 <body data-course-polish="1" class="scaffold-demo">
@@ -62,6 +67,12 @@ body.capture #exitCapture{display:block}
 <button type="button" class="btn secondary mini" id="toggleExpand" aria-pressed="true">恢复原界面滚动</button>
 <button type="button" class="btn mini" id="capture">全屏截图</button>
 <button type="button" class="btn secondary mini" id="print">打印 / PDF</button>
+<div class="size-controls" role="group" aria-label="界面尺寸">
+<label>缩放 <output id="demoZoomValue">100%</output><input type="range" id="demoZoom" min="40" max="150" step="1" value="100" aria-label="界面缩放"></label>
+<label>宽度 <output id="demoWidthValue">96%</output><input type="range" id="demoWidth" min="40" max="100" step="1" value="96" aria-label="界面宽度"></label>
+<button type="button" class="btn secondary mini" id="demoAuto" aria-pressed="false">自动适应</button>
+<button type="button" class="btn ghost mini" id="demoReset">恢复默认</button>
+</div>
 </div>
 <aside class="course-side demo-shell show-all" id="demoShell">
 <section class="card sticky-card ai-card" aria-label="AI设计助手演示">
@@ -78,5 +89,5 @@ body.capture #exitCapture{display:block}
 </aside>
 </main>
 <button type="button" class="btn secondary mini" id="exitCapture">退出截图 (Esc)</button>
-<script src="/js/scaffold-demo.js?v=20261218r3"></script>
+<script src="/js/scaffold-demo.js?v=20261218r5"></script>
 </body></html>

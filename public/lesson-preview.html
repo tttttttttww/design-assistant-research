@@ -5,28 +5,40 @@
 *{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden}body{display:flex;flex-direction:column;background:#f3f5f1}
 .preview-bar{background:#fff;border-bottom:1px solid #d9e0d7;padding:14px 22px;display:flex;gap:12px;align-items:end;flex-wrap:wrap;flex-shrink:0}
 .preview-bar label{font-size:12px;font-weight:650;display:flex;flex-direction:column;gap:5px;margin:0}.preview-bar select{min-height:38px;width:auto;max-width:350px;padding:7px 12px}
-.preview-frame{width:100%;flex:1;min-height:0;border:0;background:white}.preview-frame:fullscreen{width:100%;height:100%;background:#fff}
+.preview-area{flex:1;min-height:0;display:flex;justify-content:center;align-items:stretch;overflow:hidden}
+.preview-frame{width:var(--preview-width,100%);height:100%;min-width:0;min-height:0;border:0;background:white}
 #previewStatus{padding:5px 22px;font-size:12px;color:#56635a;margin:0;flex-shrink:0}#previewStatus:empty{display:none}
 body:not(.tools-open) .preview-bar{display:none}
 body.preview-only .preview-bar,body.preview-only #previewStatus,body.preview-only #pvTools{display:none}
 #pvTools,#pvExitCapture{position:fixed;right:14px;bottom:12px;z-index:999;border:1px solid #d9e0d7;background:white}
-#pvTools{opacity:0}#pvTools:hover,#pvTools:focus-visible{opacity:1}
+#pvTools{opacity:1}#pvTools:hover,#pvTools:focus-visible{opacity:1}
 body.tools-open #pvTools{display:none}
 #pvExitCapture{opacity:0}#pvExitCapture:hover,#pvExitCapture:focus-visible{opacity:1}#pvExitCapture[hidden]{display:none}
 .preview-note{font-size:11px;color:#607067;align-self:center}
 @media print{.preview-bar,#pvTools,#pvExitCapture,#previewStatus{display:none!important}}
 
 @media(max-width:720px){.preview-bar{padding:10px;gap:8px}.preview-bar select{max-width:240px}}
+.size-controls{display:flex;align-items:end;gap:8px;flex-wrap:wrap}
+.size-controls label{display:grid;grid-template-columns:auto auto;align-items:center;gap:2px 8px;flex:0 1 130px;font-size:12px;font-weight:650}
+.size-controls output{text-align:right;font-variant-numeric:tabular-nums}
+.size-controls input[type=range]{grid-column:1/-1;width:100%;min-width:90px;padding:0;margin:0;accent-color:#174f49}
+.size-controls button[aria-pressed=true]{background:#e6eee4;color:#31584f;border-color:#a6bdad}
 </style></head><body class="tools-open">
 <div class="preview-bar" id="previewTools">
 <label>课次<select id="pvLesson" disabled></select></label>
 <label>界面<select id="pvGroup" disabled><option value="A">对照组</option><option value="B">实验组</option></select></label>
 <label>环节<select id="pvStage" disabled></select></label>
-<button type="button" class="btn secondary mini" id="pvReload" disabled>刷新</button><button type="button" class="btn mini" id="pvFull" disabled>全屏截图</button><a class="btn ghost mini" href="/admin.html#classPanel">返回后台</a><button type="button" class="btn ghost mini" id="pvHideTools">收起</button><span class="preview-note">根据当前课次配置展示，非课堂历史截图。</span></div>
-<button type="button" id="pvTools" class="btn secondary mini" aria-controls="previewTools" aria-expanded="true" title="鼠标移到右下角或按 Esc 切换课次">切换课次</button>
+<button type="button" class="btn secondary mini" id="pvReload" disabled>刷新</button><button type="button" class="btn mini" id="pvFull" disabled>全屏截图</button><a class="btn ghost mini" href="/admin.html#classPanel">返回后台</a><button type="button" class="btn ghost mini" id="pvHideTools">收起</button><span class="preview-note">根据当前课次配置展示，非课堂历史截图。</span>
+<div class="size-controls" role="group" aria-label="界面尺寸">
+<label>缩放 <output id="pvZoomValue">100%</output><input type="range" id="pvZoom" min="40" max="150" step="1" value="100" aria-label="界面缩放"></label>
+<label>宽度 <output id="pvWidthValue">100%</output><input type="range" id="pvWidth" min="40" max="100" step="1" value="100" aria-label="界面宽度"></label>
+<button type="button" class="btn secondary mini" id="pvAuto" aria-pressed="false">自动适应</button>
+<button type="button" class="btn ghost mini" id="pvReset">恢复默认</button>
+</div></div>
+<button type="button" id="pvTools" class="btn secondary mini" aria-controls="previewTools" aria-expanded="true" title="点击或按 Esc 打开课次选择与尺寸控制">课次 / 尺寸</button>
 <button type="button" id="pvExitCapture" class="btn mini secondary" hidden>退出截图 (Esc)</button>
 <p id="previewStatus" role="status">正在读取课次配置…</p>
-<iframe class="preview-frame" id="pvFrame" title="学生端界面预览" sandbox="allow-scripts allow-same-origin" allowfullscreen></iframe>
+<div class="preview-area" id="pvArea"><iframe class="preview-frame" id="pvFrame" title="学生端界面预览" sandbox="allow-scripts allow-same-origin" allowfullscreen></iframe></div>
 <script src="/js/teacher-lesson-names.js?v=20261207-withdrawal"></script>
-<script src="/js/lesson-preview.js?v=20261218r4"></script>
+<script src="/js/lesson-preview.js?v=20261218r5"></script>
 </body></html>

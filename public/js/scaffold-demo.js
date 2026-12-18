@@ -231,35 +231,49 @@ const shell = document.getElementById('demoShell');
 const messages = document.getElementById('messages');
 const toggle = document.getElementById('toggleExpand');
 const card = shell.querySelector('.ai-card');
-let fitFrame = 0;
-function resetFit() {
-  if (fitFrame) cancelAnimationFrame(fitFrame);
-  fitFrame = 0;
-  card.style.removeProperty('zoom');
+const zoomInput=document.getElementById('demoZoom'), widthInput=document.getElementById('demoWidth');
+const zoomValue=document.getElementById('demoZoomValue'), widthValue=document.getElementById('demoWidthValue');
+const autoButton=document.getElementById('demoAuto');
+let automatic=false, manualScale=100, fitFrame=0;
+function showScale(scale){
+  const n=Math.round(scale);
+  zoomInput.value=String(n);zoomValue.textContent=n+'%';
+}
+function applyScale(scale){
+  card.style.zoom=String(scale/100);
+  showScale(scale);
+}
+function setWidth(){
+  shell.style.setProperty('--demo-width',widthInput.value+'%');
+  widthValue.textContent=widthInput.value+'%';
+}
+function setAutomatic(value){
+  automatic=value;autoButton.setAttribute('aria-pressed',String(value));
 }
 function fitCapture() {
-  fitFrame = 0;
-  if (!document.body.classList.contains('capture')) return;
-  card.style.removeProperty('zoom');
-  window.scrollTo(0, 0);
-  if (!window.CSS?.supports('zoom', '1')) return;
-  const available = Math.max(0, document.documentElement.clientHeight - card.getBoundingClientRect().top - 10);
-  if (available <= 0) return;
-  // Zoom changes effective layout width as well as height; remeasure rather than
-  // guessing from the character count. Never clip long content on small screens.
-  let scale = 1;
-  for (let i = 0; i < 6; i++) {
-    const height = card.getBoundingClientRect().height;
-    if (!height || height <= available + 1 || scale <= 0.55) break;
-    scale = Math.max(0.55, Math.min(scale - 0.01, scale * available / height));
-    card.style.zoom = String(scale);
+  fitFrame=0;
+  if (!automatic) return;
+  applyScale(100);
+  const available=Math.max(0,document.documentElement.clientHeight-card.getBoundingClientRect().top-10);
+  if(!available||!window.CSS?.supports('zoom','1'))return;
+  let scale=100;
+  for(let i=0;i<8;i++){
+    const height=card.getBoundingClientRect().height;
+    if(!height||height<=available+1||scale<=40)break;
+    scale=Math.max(40,Math.min(scale-1,Math.floor(scale*available/height)));
+    applyScale(scale);
   }
 }
-function scheduleFit() {
-  if (!document.body.classList.contains('capture')) return;
-  if (fitFrame) cancelAnimationFrame(fitFrame);
-  fitFrame = requestAnimationFrame(fitCapture);
+function scheduleFit(){
+  if(!automatic)return;
+  if(fitFrame)cancelAnimationFrame(fitFrame);
+  fitFrame=requestAnimationFrame(fitCapture);
 }
+zoomInput.addEventListener('input',()=>{setAutomatic(false);manualScale=Number(zoomInput.value);applyScale(manualScale);});
+widthInput.addEventListener('input',()=>{setWidth();scheduleFit();});
+autoButton.addEventListener('click',()=>{setAutomatic(true);setExpanded(true);scheduleFit();});
+document.getElementById('demoReset').addEventListener('click',()=>{setAutomatic(false);manualScale=100;widthInput.value='96';setWidth();applyScale(100);setExpanded(true);});
+setWidth();applyScale(manualScale);
 let expanded = true;
 let wasExpanded = true;
 function setExpanded(value) {
@@ -267,6 +281,7 @@ function setExpanded(value) {
   shell.classList.toggle('show-all', value);
   toggle.setAttribute('aria-pressed', String(value));
   toggle.textContent = value ? '恢复原界面滚动' : '展开整段对话';
+  scheduleFit();
 }
 function render(key) {
   const example = CASES[key] || CASES.D;
@@ -304,8 +319,8 @@ function capture() {
 function exitCapture() {
   if (!document.body.classList.contains('capture')) return;
   document.body.classList.remove('capture');
-  resetFit();
   setExpanded(wasExpanded);
+  if(automatic)scheduleFit();else applyScale(manualScale);
   if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
 }
 select.addEventListener('change', () => render(select.value));
