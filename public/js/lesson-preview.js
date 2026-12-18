@@ -91,12 +91,20 @@
    }else if(msg.type==='lesson-preview-rendered'){
      clearTimer();status.textContent='';ready=true;$('pvFull').disabled=false;
      if(/^W[3-9]$|^W10$/.test(current()?.id)){
-       const d=frame.contentDocument, nav=d.createElement('div'), supported=group.value==='B';
-       nav.setAttribute('aria-label','课堂学习流程');
-       nav.style.cssText='display:flex;gap:12px;justify-content:center;padding:16px 24px;background:#f4f8f5;border-bottom:1px solid #d4e1d8;flex-wrap:wrap';
-       const steps=supported?[['strategy-demo','1 求助策略学习'],['task','2 正式设计任务'],['reflection-demo','3 历史求助回顾']]:[['task','正式设计任务']];
-       for(const [v,t] of steps){const b=d.createElement('button');b.type='button';b.textContent=t;b.setAttribute('aria-current',v==='task'?'step':'false');b.style.cssText='flex:1;max-width:360px;min-height:44px;border-radius:8px;padding:10px 18px;font-size:15px;font-weight:600;border:1px solid #b8cfc1;cursor:pointer;'+(v==='task'?'background:#235d50;color:white':'background:white;color:#235d50');b.onclick=()=>{if(v==='task')return;stage.value=v;render();};nav.append(b);}
-       const header=d.querySelector('header');if(header)header.after(nav);else d.body.prepend(nav);
+       const d=frame.contentDocument,supported=group.value==='B';
+       if(supported){
+         const main=d.querySelector('.course-main')||d.querySelector('main')||d.querySelector('#app');
+         const old=main?.querySelector('.workspace-nav');
+         const nav=d.createElement('nav');nav.className='workspace-nav';nav.setAttribute('aria-label','课堂学习流程');
+         const title=d.createElement('div');title.className='workspace-nav-title';title.innerHTML='<span>学习工作台</span><strong>设计任务</strong>';nav.append(title);
+         const items=d.createElement('div');items.className='workspace-nav-items';
+         for(const [i,v,t] of [[1,'strategy-demo','求助策略学习'],[2,'task','正式设计任务'],[3,'reflection-demo','历史求助回顾']]){
+           const button=d.createElement('button');button.className='workspace-jump';button.type='button';button.innerHTML='<span>0'+i+'</span><strong>'+t+'</strong>';
+           if(v==='task'){button.setAttribute('aria-current','step');button.style.background='#e1ece5';}
+           button.onclick=()=>{if(v==='task')return;stage.value=v;render();};items.append(button);
+         }
+         nav.append(items);if(old)old.before(nav);else if(main)main.prepend(nav);
+       }
      }
      scheduleFit();
    }else if(msg.type==='lesson-preview-error'){
