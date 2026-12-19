@@ -66,7 +66,7 @@
    const demo=group.value==='B'&&/^W[3-9]$|^W10$/.test(row.id);
    if(['strategy-demo','reflection-demo','course-intro','course-summary'].includes(view)){
      pending=null;clearTimer();status.textContent='';ready=false;
-     frame.src='/lesson-preview-scaffold.html?lesson='+row.id+'&view='+view+'&group='+mode+'&pv='+request+'&v=20261219r1';
+     frame.src='/lesson-preview-scaffold.html?lesson='+row.id+'&view='+view+'&group='+mode+'&course='+encodeURIComponent(JSON.stringify({title:row.variants[mode].session.title,brief:row.variants[mode].session.brief,requirements:row.variants[mode].session.requirements,previous:data.lessons.find(x=>x.number===row.number-1)?.variants[mode]?.session?.title,number:row.number}))+'&pv='+request+'&v=20261219r2';
      frame.onload=()=>{frame.onload=null;ready=true;$('pvFull').disabled=false;scheduleFit();};
      return;
    }
