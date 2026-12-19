@@ -42,6 +42,7 @@
  const options=(s,items,value)=>{s.replaceChildren(...items.map(([v,t])=>new Option(t,v)));if(items.some(x=>x[0]===value))s.value=value};
  function stages(){
    const row=current(),s=row.variants[group.value],id=row.id,items=[];
+   if(group.value==='A'&&/^W[3-9]$|^W10$/.test(id))items.push(['course-intro','课前回顾']);
    if(group.value==='B'&&/^W[3-9]$|^W10$/.test(id))items.push(['strategy-demo','求助策略学习'],['reflection-demo','历史求助回顾']);
    if(id==='W9')items.push(['home','任务大厅'],['assessment','学习测评'],['portfolio','我的作品'],['practice','学习小练习'],['review','同伴互评'],['vote','作品投票'],['improve','作品改进'],['reflection','学习回顾']);
    else{
@@ -53,6 +54,7 @@
      else items.push(['task','本节任务']);
    }
    if(group.value==='B'&&/^W[3-9]$|^W10$/.test(id)){const i=items.findIndex(x=>x[0]==='reflection-demo');if(i>=0)items.push(items.splice(i,1)[0]);}
+   if(group.value==='A'&&/^W[3-9]$|^W10$/.test(id))items.push(['course-summary','课堂小结']);
    options(stage,items,stage.value);
  }
  let pending=null,timer=null;
@@ -62,9 +64,9 @@
    if(!row||!row.variants[mode]||!view)return;
    ready=false;frame.onload=null;$('pvFull').disabled=true;
    const demo=group.value==='B'&&/^W[3-9]$|^W10$/.test(row.id);
-   if(view==='strategy-demo'||view==='reflection-demo'){
+   if(['strategy-demo','reflection-demo','course-intro','course-summary'].includes(view)){
      pending=null;clearTimer();status.textContent='';ready=false;
-     frame.src='/lesson-preview-scaffold.html?lesson='+row.id+'&view='+view+'&pv='+request+'&v=20261218r6';
+     frame.src='/lesson-preview-scaffold.html?lesson='+row.id+'&view='+view+'&group='+mode+'&pv='+request+'&v=20261219r1';
      frame.onload=()=>{frame.onload=null;ready=true;$('pvFull').disabled=false;scheduleFit();};
      return;
    }
@@ -76,13 +78,13 @@
  }
  window.addEventListener('message',e=>{
    if(e.source!==frame.contentWindow||e.origin!==location.origin)return;
-   if(e.data?.type==='scaffold-demo-nav'&&group.value==='B'&&/^W[3-9]$|^W10$/.test(current()?.id)){const target=e.data.target;const opt=[...stage.options].find(o=>o.value===target)||[...stage.options].find(o=>!['strategy-demo','reflection-demo','orientation'].includes(o.value));if(opt){stage.value=opt.value;render();}return;}
+   if(e.data?.type==='scaffold-demo-nav'&&/^W[3-9]$|^W10$/.test(current()?.id)){const target=e.data.target;const opt=[...stage.options].find(o=>o.value===target)||[...stage.options].find(o=>!['course-intro','course-summary','strategy-demo','reflection-demo','orientation'].includes(o.value));if(opt){stage.value=opt.value;render();}return;}
    if(!pending)return;
    const msg=e.data||{};
    if(msg.type==='lesson-preview-tools'&&String(msg.serial)===pending.serial){if(document.body.classList.contains('preview-only'))exitScreenshot();else toolsOpen(true);return;}
    if(msg.type==='lesson-preview-nav'){
      if(msg.target==='recall'&&[...stage.options].some(o=>o.value==='recall')){stage.value='recall';render();}
-     else if(msg.target==='task'){stages();const opt=[...stage.options].find(o=>!['strategy-demo','reflection-demo','orientation','review-entry','recall'].includes(o.value));if(opt)stage.value=opt.value;render();}
+     else if(msg.target==='task'){stages();const opt=[...stage.options].find(o=>!['course-intro','course-summary','strategy-demo','reflection-demo','orientation','review-entry','recall'].includes(o.value));if(opt)stage.value=opt.value;render();}
      return;
    }
    if(String(msg.serial)!==pending.serial)return;
@@ -98,12 +100,12 @@
          const nav=d.createElement('nav');nav.className='workspace-nav';nav.setAttribute('aria-label','课堂学习流程');
          const title=d.createElement('div');title.className='workspace-nav-title';title.innerHTML='<span>学习工作台</span><strong>设计任务</strong>';nav.append(title);
          const items=d.createElement('div');items.className='workspace-nav-items';
-         for(const [i,v,t] of (supported?[[1,'strategy-demo','求助策略学习'],[2,'task','正式设计任务'],[3,'reflection-demo','历史求助回顾']]:[[1,'task','正式设计任务']])){
-           const button=d.createElement('button');button.className='workspace-jump';button.type='button';button.innerHTML=(supported?'<span>0'+i+'</span>':'')+'<strong>'+t+'</strong>';
+         for(const [i,v,t] of (supported?[[1,'strategy-demo','求助策略学习'],[2,'task','正式设计任务'],[3,'reflection-demo','历史求助回顾']]:[[1,'course-intro','课前回顾'],[2,'task','正式设计任务'],[3,'course-summary','课堂小结']])){
+           const button=d.createElement('button');button.className='workspace-jump';button.type='button';button.innerHTML=('<span>0'+i+'</span>')+'<strong>'+t+'</strong>';
            if(v==='task'){button.setAttribute('aria-current','step');button.style.background='#e1ece5';}
            button.onclick=()=>{if(v==='task')return;stage.value=v;render();};items.append(button);
          }
-         nav.append(items);if(old)old.before(nav);else if(main)main.prepend(nav);
+         nav.append(items);if(old)old.replaceWith(nav);else if(main)main.prepend(nav);
        }
      }
      scheduleFit();
