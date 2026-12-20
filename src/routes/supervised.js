@@ -104,6 +104,43 @@ const bundleModes=['recall','retest'];
 const bundleMode=req=>{const mode=String(req.params.mode||'');if(!bundleModes.includes(mode))throw fail('测评类型无效');return mode;};
 const bundleKey=(id,mode)=>'research-supervised-v1/measurement-bundle-v1/'+mode+'/'+id+'.json';
 const readBundle=(id,mode)=>read(bundleKey(id,mode));
+// Additional teacher-authorized attempts are separate from all existing measurement keys.
+const uuidPattern=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const additionalRoot=id=>'research-supervised-v1/additional-retest-v1/'+id;
+const permitKey=(id,attempt)=>additionalRoot(id)+'/permits/'+attempt+'.json';
+const attemptKey=(id,attempt)=>additionalRoot(id)+'/answers/'+attempt+'.json';
+async function authorizedAttempt(req,id,mode){
+ const attempt=req.query?.attempt;
+ if(attempt===undefined)return null;
+ if(mode!=='retest'||typeof attempt!=='string'||!uuidPattern.test(attempt))throw fail('重测编号无效');
+ const permit=await read(permitKey(id,attempt));
+ if(!permit||permit.participant_id!==id||permit.attempt_id!==attempt)throw fail('该学生未开启本次重测',404);
+ return permit;
+}
+async function additionalAttempts(id){
+ const permits=await rows(additionalRoot(id)+'/permits/');
+ return Promise.all(permits.map(async p=>({permit:p,record:await read(attemptKey(id,p.attempt_id))})));
+}
+router.get('/supervised/retest-attempts/:id',wrap(async req=>{
+ const id=idOf(req),initial=await readBundle(id,'retest'),attempts=await additionalAttempts(id);
+ return {id,attempts:[...(initial?.complete?[{attempt_id:'initial',complete:true,saved_at:initial.saved_at}]:[]),...attempts.map(({permit,record})=>({attempt_id:permit.attempt_id,opened_at:permit.saved_at,complete:record?.complete===true,saved_at:record?.saved_at||null}))]};
+}));
+router.post('/supervised/retest-attempts/:id',guard,wrap(async req=>{
+ const id=idOf(req),attempt=String(req.body?.operation_id||'');
+ if(!uuidPattern.test(attempt))throw fail('重测编号无效');
+ const key=permitKey(id,attempt),old=await read(key);
+ if(old)return old;
+ const existing=await additionalAttempts(id),pending=existing.find(a=>!a.record?.complete);
+ if(pending)return pending.permit;
+ return save(key,{participant_id:id,attempt_id:attempt,saved_at:new Date().toISOString()});
+}));
+router.get('/supervised/retest-attempt-export/:id',wrap(async req=>{
+ const id=idOf(req),initial=await readBundle(id,'retest'),attempts=await additionalAttempts(id),requested=req.query?.attempt;
+ const records=[...(initial?.complete?[{attempt_id:'initial',record:initial}]:[]),...attempts.filter(a=>a.record?.complete).map(a=>({attempt_id:a.permit.attempt_id,record:a.record}))];
+ const chosen=requested===undefined?records:records.filter(a=>a.attempt_id===requested);
+ if(!chosen.length)throw fail('尚无完整重测答卷',404);
+ return {kind:'supervised_retest',students:chosen.map(a=>({participant_id:id,forms:a.record.forms})),forms:FORMS.map(publicForm),exported_at:new Date().toISOString()};
+}));
 const COMPACT_BUNDLE_VERSION='compact-47-v1-20261207';
 const COMPACT_KNOWLEDGE_LABELS=[["请人工智能介绍常见的画笔固定方法，再选一种修改。","观察晃动的位置和情况，再根据发现的问题决定怎样求助。","把作品图片发给人工智能，请它推荐新的固定结构。"],["请人工智能解释支架稳定的原理，并介绍几种参考结构。","请人工智能根据现有材料选出最稳定的结构，再照其方案制作。","请人工智能生成完整方案，再修改其中部分结构。"],["请人工智能推荐较轻的材料，优先采用新建议。","先用金属夹完成制作，再根据使用效果决定是否更换。","比较加上金属夹后的总重量和固定效果，再决定是否采用。"],["根据自己装置的结构确定固定点位置，尝试修改并检查效果。","继续请人工智能介绍其他固定方法，收集更多建议后再决定。","参照人工智能的示例，在对应位置增加固定点，完成这部分制作。"],["怎样让手工制作中的材料连接更牢固？","除了胶带和双面胶，还有哪些常见的材料连接方法？","硬纸板和塑料片连接处容易脱落，试过胶带和双面胶，还有什么适合这两种材料的方法？"],["先请人工智能确认调整方案，再动手。","根据已有知识完成调整，遇到新困难再求助。","请人工智能提供其他调整方案，比较后再选择。"],["结合自己的材料条件，重新比较两种结构的适用性。","采用人工智能推荐的第一种结构，同时加强材料连接。","请人工智能再次推荐，根据新的推荐选择方案。"],["继续增加固定点，直到画笔不再转动。","请人工智能提供另一种固定方案，重新制作。","检查转动原因，结合实际情况调整之前的建议。"],["按之前的设计继续调整，希望通过更多尝试找到解决方法。","向人工智能说明失败情况和已尝试的方法，请它分析原因。","请人工智能提供能达到承重要求的完整纸桥设计，作为新制作方案。"],["请人工智能根据自己的设计生成一张规范的完整设计图。","请人工智能展示完整参考图，尽量按参考图的画法修改。","请人工智能说明怎样标注材料连接位置，并提供局部示例。"],["结合实际试用情况，比较两种佩戴位置的使用效果。","告诉人工智能同伴的反馈，请它决定最终佩戴位置。","优先保留原佩戴位置，因为同伴已经实际试用。"],["请人工智能推荐另一种连接方法，暂不考虑原建议。","理解原建议的连接原理，结合现有材料调整并检查效果。","选与推荐材料最相似的材料，按原步骤完成制作。"]];
 function compactBundleForm(form){
@@ -125,7 +162,7 @@ const bundleForm=mode=>{
  return {title:recall?'学习情况回顾':'学生本人补测',items:[...k.items,...s.items],pages:[...kp,...sp]};
 };
 router.get('/supervised/bundle/:mode/:id',wrap(async req=>{
- const id=idOf(req),mode=bundleMode(req),row=await readBundle(id,mode);
+ const id=idOf(req),mode=bundleMode(req),permit=await authorizedAttempt(req,id,mode),row=permit?await read(attemptKey(id,permit.attempt_id)):await readBundle(id,mode);
  const legacy=mode==='recall'?Boolean(await read(recallKey(id))):(await Promise.all(FORMS.map(f=>read(answerKey(id,f))))).some(Boolean);
  const form=bundleForm(mode);return {id,mode,form:req.query?.display===COMPACT_BUNDLE_VERSION?compactBundleForm(form):{...form,presentation_version:'original-47'},complete:row?.complete===true,answered:row?.complete?47:0,legacy,saved_at:row?.saved_at||null};
 }));
@@ -137,16 +174,16 @@ router.post('/supervised/bundle/:mode/:id',guard,wrap(async req=>{
  if(!input||typeof input!=='object'||Array.isArray(input)||!Array.isArray(unknown)||new Set(unknown).size!==unknown.length||(!recall&&unknown.length))throw fail('答案格式无效');
  const itemIds=FORMS.flatMap(f=>f.items.map(i=>i.id));
  if(Object.keys(input).some(k=>!itemIds.includes(k))||unknown.some(k=>!itemIds.includes(k)||Object.hasOwn(input,k))||Object.keys(input).length+unknown.length!==47)throw fail('请完成全部47题');
- const key=bundleKey(id,mode),old=await read(key);
+ const permit=await authorizedAttempt(req,id,mode),key=permit?attemptKey(id,permit.attempt_id):bundleKey(id,mode),old=await read(key);
  if(old){if(old.operation_id===op&&JSON.stringify(old.responses)===JSON.stringify(input)&&JSON.stringify(old.unknown_item_ids)===JSON.stringify(unknown))return {complete:true,saved_at:old.saved_at};throw fail('本次完整答卷已提交，不允许覆盖',409)}
  const now=new Date(),date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now),part=k=>date.find(p=>p.type===k)?.value,actualDate=part('year')+'-'+part('month')+'-'+part('day'),elapsed=Number(body.elapsed_seconds);
  const forms={};
  for(const f of FORMS){
   const keys=f.items.map(i=>i.id),responses=validateResponses(f,Object.fromEntries(Object.entries(input).filter(([k])=>keys.includes(k))),!recall),missing=unknown.filter(k=>keys.includes(k));
   const stage=recall?(f.id==='knowledge'?'retrospective_hypothetical_choice_not_baseline_knowledge':'retrospective_pretest_not_contemporaneous'):'supervised_retest_current';
-  forms[f.id]={participant_id:id,assessment_id:f.id,instrument_version:f.version,presentation_version,measurement_stage:stage,administration:'teacher_supervised',entry_mode:recall?'student_self_response_retrospective':'student_self_response_supervised',reference_period:recall?'课程初期、系统学习人工智能求助方法之前':null,administered_date:actualDate,source_note:recall?(f.id==='knowledge'?'事后回忆当时可能的选择，非真实前测知识成绩，不计分':'学生本人事后回忆，非真实前测；频次回忆时段与后测不同'):'学生本人当前水平补测（47题完整答卷）',complete:true,responses,unknown_item_ids:missing,scores:(recall&&f.id==='knowledge')||missing.length?null:scoreForm(f,responses),operation_id:op,bundle_id:op,saved_at:now.toISOString()};
+  forms[f.id]={participant_id:id,assessment_id:f.id,instrument_version:f.version,presentation_version,measurement_stage:stage,administration:'teacher_supervised',entry_mode:recall?'student_self_response_retrospective':'student_self_response_supervised',reference_period:recall?'课程初期、系统学习人工智能求助方法之前':null,administered_date:actualDate,source_note:recall?(f.id==='knowledge'?'事后回忆当时可能的选择，非真实前测知识成绩，不计分':'学生本人事后回忆，非真实前测；频次回忆时段与后测不同'):(permit?'学生本人追加重测（47题完整答卷；重测编号 '+permit.attempt_id+'）':'学生本人当前水平补测（47题完整答卷）'),complete:true,responses,unknown_item_ids:missing,scores:(recall&&f.id==='knowledge')||missing.length?null:scoreForm(f,responses),operation_id:op,bundle_id:op,saved_at:now.toISOString()};
  }
- const record={participant_id:id,mode,presentation_version,complete:true,responses:input,unknown_item_ids:unknown,forms,operation_id:op,administered_date:actualDate,elapsed_seconds:Number.isFinite(elapsed)&&elapsed>=0&&elapsed<=7200?Math.round(elapsed):null,saved_at:now.toISOString()};
+ const record={participant_id:id,mode,...(permit?{attempt_id:permit.attempt_id,opened_at:permit.saved_at}:{}),presentation_version,complete:true,responses:input,unknown_item_ids:unknown,forms,operation_id:op,administered_date:actualDate,elapsed_seconds:Number.isFinite(elapsed)&&elapsed>=0&&elapsed<=7200?Math.round(elapsed):null,saved_at:now.toISOString()};
  await save(key,record);return {complete:true,saved_at:record.saved_at};
 }));
 async function exportBundles(mode){
@@ -166,6 +203,7 @@ router.get('/supervised/answer-view/:id/:form',wrap(async req=>{
  const describe=(record,source,label)=>({source,label,current:source==='original'&&same(record,canonical),version_matches:record.instrument_version===f.version,record});
  const entries=[...completed,...latestDrafts].sort((a,b)=>String(b.saved_at||'').localeCompare(String(a.saved_at||''))).map(x=>describe(x,'original',x.complete?'上次原测评 · 已提交':'上次原测评 · 草稿'));
  const combinedRetest=await readBundle(id,'retest');if(combinedRetest?.forms?.[f.id])entries.push(describe(combinedRetest.forms[f.id],'combined_retest','学生本人补测 · 47题完整答卷'));
+ for(const {permit,record} of await additionalAttempts(id))if(record?.forms?.[f.id])entries.push(describe(record.forms[f.id],'additional_retest_'+permit.attempt_id,'学生本人追加重测 · 47题完整答卷'));
  const combinedRecall=await readBundle(id,'recall');if(combinedRecall?.forms?.[f.id])entries.push(describe(combinedRecall.forms[f.id],'combined_recall',f.id==='knowledge'?'回顾性测评 · 当时可能的选择（非真实知识前测，不计分）':'回顾性测评 · 学生本人事后回忆'));
  const repeat=await read(answerKey(id,f));if(repeat)entries.push(describe(repeat,'retest','学生本人课堂复测（旧分卷）'));
  if(f.id==='survey'){const row=await read(recallKey(id));if(row)entries.push(describe(row,'retrospective_pretest','回顾性前测 · 学生本人事后回忆（非真实前测）'));}

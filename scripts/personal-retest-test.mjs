@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {randomUUID} from 'node:crypto';
+import * as assessment from '../src/config/workshopAssessment.js';
+import {makeCSV} from '../public/js/measurement-export.js';
+// Run actual route handlers with isolated storage; do not access cloud data.
+const db=new Map(),routes=new Map(),router={use(){},get(p,...h){routes.set('GET '+p,h)},post(p,...h){routes.set('POST '+p,h)}};
+const storage={async getObject(k){return db.get(k)??null},async putObject(k,v){db.set(k,v)},async listObjects(p){return [...db.keys()].filter(k=>k.startsWith(p)).map(key=>({key}))}};
+const src=readFileSync(new URL('../src/routes/supervised.js',import.meta.url),'utf8').replace(/^import .*;$/gm,'').replace('export default router;','');
+new Function('express','randomUUID','requireAdmin','storage','workshop',...Object.keys(assessment),src)({Router:()=>router},randomUUID,()=>{},storage,{rows:async()=>[]},...Object.values(assessment));
+async function call(method,path,id,body={},query={}){
+ const hs=routes.get(method+' '+path);assert.ok(hs);let status=200,result;
+ const req={params:{id,mode:'retest'},body,query,get:()=> '1'},res={setHeader(){},status(s){status=s;return this},json(d){result=d;return this}};
+ await hs.at(-1)(req,res);return {status,result};
+}
+const answers=Object.fromEntries(assessment.FORMS.flatMap(f=>f.items.map(q=>[q.id,q.options[0].value])));
+const submit=(id,attempt,operation_id=randomUUID(),responses=answers)=>call('POST','/supervised/bundle/:mode/:id',id,{responses,unknown_item_ids:[],operation_id,presentation_version:'compact-47-v1-20261207'},attempt?{attempt}:{});
+const open=id=>call('POST','/supervised/retest-attempts/:id',id,{operation_id:randomUUID()});
+assert.equal((await submit('S23')).status,200);
+assert.equal((await submit('S22')).status,200);
+const initial=[...db.entries()].find(([k])=>k.includes('measurement-bundle-v1/retest/S23.json'));
+const {result:permit}=await open('S23'),attempt=permit.attempt_id;
+assert.equal((await open('S23')).result.attempt_id,attempt);
+assert.equal((await call('GET','/supervised/bundle/:mode/:id','S23',{}, {attempt})).result.complete,false);
+assert.equal((await submit('S22',attempt)).status,404);
+assert.equal((await submit('S23',attempt,randomUUID(),{})).status,400);
+const op=randomUUID();
+assert.equal((await submit('S23',attempt,op)).status,200);
+assert.equal((await submit('S23',attempt,op)).status,200);
+assert.equal((await submit('S23',attempt)).status,409);
+assert.equal(db.get(initial[0]),initial[1]);
+const history=await call('GET','/supervised/retest-attempts/:id','S23');
+assert.equal(history.result.attempts.filter(a=>a.complete).length,2);
+const all=await call('GET','/supervised/retest-attempt-export/:id','S23');
+assert.equal(all.result.students.length,2);assert.ok(all.result.students.every(s=>s.participant_id==='S23'));
+const single=await call('GET','/supervised/retest-attempt-export/:id','S23',{}, {attempt});
+assert.equal(single.result.students.length,1);
+assert.equal(single.result.students[0].forms.knowledge.bundle_id,op);
+assert.equal(makeCSV(single.result).split('\r\n').length,2);
+assert.equal((await call('GET','/supervised/retest-attempt-export/:id','S22',{}, {attempt})).status,404);
+assert.notEqual((await open('S23')).result.attempt_id,attempt);
+console.log('Single-student retest: original preserved, authorization isolated, repeated submission blocked, exact/all personal CSV passed.');
